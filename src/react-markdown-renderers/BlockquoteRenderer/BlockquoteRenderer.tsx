@@ -87,7 +87,7 @@ export const BlockquoteRenderer = ({ children }: any) => {
       className="blog-standard-blockquote"
       style={{
         // borderLeft: '4px solid #ccc',
-        paddingLeft: '1.45rem',
+        paddingLeft: 'calc(1.45rem - 4px)',
         // color: '#666',
         fontSize: '0.9em',
       }}
