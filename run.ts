@@ -17,6 +17,29 @@ const { api } = require('~/srv.express-next-api')
 
 // const { crossDeviceState } = require('~/utils/next/crossDeviceState')
 
+// --
+// Полифилл AbortSignal.any для Node.js < 20.3.0 (на stage стоит Node 16.18.0)
+if (typeof AbortSignal !== 'undefined' && typeof (AbortSignal as any).any !== 'function') {
+  ;(AbortSignal as any).any = function (signals: AbortSignal[]): AbortSignal {
+    const controller = new AbortController()
+    const onAbort = (signal: AbortSignal) => {
+      if (!controller.signal.aborted) {
+        controller.abort((signal as any).reason)
+      }
+    }
+    for (const signal of signals) {
+      if (!signal) continue
+      if (signal.aborted) {
+        onAbort(signal)
+        break
+      }
+      signal.addEventListener('abort', () => onAbort(signal), { once: true })
+    }
+    return controller.signal
+  }
+}
+// --
+
 const isDev = process.env.NODE_ENV !== 'production'
 const expressApp = require('express')()
 expressApp.use(
@@ -80,7 +103,8 @@ nextApp
         )
       )
       req.slugMapCacheInstance = slugMapCacheInstance
-      req.slugMap = slugMapCacheInstance.slugMapResource.data || undefined
+      // NOTE: чтобы сервер не упал, если запрос придёт в первые миллисекунды до завершения initEngine()
+      req.slugMap = slugMapCacheInstance.slugMapResource?.data || undefined
       req.isPrivatePagesIncluded = process.env.BASH_NOTES_IS_PRIVATE_PAGES_INCLUDED === '1'
       req.isLocalSearchEnabled = process.env.NOTES_IS_LOCAL_SEARCH_ENABLED === '1'
       req.isRemoteSearchEnabled = process.env.NOTES_IS_REMOTE_SEARCH_ENABLED === '1'

@@ -43,6 +43,11 @@ const DynamicJSONComparison = dynamic(
   { ssr: false }
 )
 
+const DynamicBigTableExample = dynamic(
+  () => import('~/react-markdown-renderers/BigTableExample/BigTableExample').then(mod => mod.TradeMonitor),
+  { ssr: false }
+)
+
 const componentTransforms = {
   // -- NEW: Забираем текст из children, а не из атрибута value
   // Alert: (props: any) => <Alert text={props.children || props.value} {...props} />,
@@ -106,6 +111,7 @@ const componentTransforms = {
   PWACacheManager: () => <DynamicPWACacheManager />,
   EdnaExp: DynamicEdnaExp,
   FullWidthSection: DynamicFullWidthSection,
+  BigTableExample: (props: any) => <DynamicBigTableExample {...props} />,
 }
 
 // @ts-ignore

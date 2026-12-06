@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org).
 
 ---
 
+## [6.0.0-beta.1] - 2026-12-01
+
+### Added
+
+* **Экспериментальный стенд `TradeMonitor` (Web Worker + `ReactiveCollection`):** 
+
+  * Вынесена генерация, фильтрация, сортировка и пагинация 100 000 записей в фоновый Web Worker (data.worker.ts) без блокировки основного потока UI.
+  * Реализована ленивая реактивная коллекция `ReactiveCollection` поверх **@pravosleva/reactive-engine v3.0.6**: сигналы создаются и удерживаются в памяти только для текущего видимого окна (10 / 25 / 50 / 100 строк), что обеспечивает точечные O(1) ререндеры отдельных ячеек.
+  * Добавлен DI-сервис `TradeMonitorService` с реактивной пагинацией, телеметрией производительности, режимами живого потока тиков (20/с) и «Биржевого шторма» (500/с по всем 100k записям), троттлингом авто-сортировки (500 мс), состоянием загрузки (`isLoading`) и синхронизацией страниц с History API (`?page=N`, поддержка кнопки «Назад»).
+* **Реактивный рендерер таблиц (TableViewportService + ReactiveTableRenderer):** 
+
+  * Логика плавающей шапки (`ReactiveFloatingHeader`), горизонтального скролла и навигационных стрелок вынесена в отдельный DI-сервис `TableViewportService`.
+  * Добавлен упрощённый React 17 хук `useReactiveValue` поверх **use-sync-external-store/shim** и .`subscribe()`.
+
+### Changed
+
+* **Движок и серверный кэш:** 
+
+  * Обновлён **@pravosleva/reactive-engine** до v3.0.6.
+  * В `SlugMapCacheService` переведён `lastUpdatedTimestamp` на декларативный `computed` с `equals` и `manualTouchSignal`, что устранило лишние срабатывания лога Cache-Hit при старте.
+* **Сборка и совместимость с Node.js 22:** 
+
+  * В скрипт dev добавлены флаги `--experimental-require-module` и `NODE_OPTIONS=--openssl-legacy-provider` для совместимости CommonJS-сервера и Webpack 5 (Next.js 11.1.4) с Node.js v22.x.
+  * Заменён нативный node-sass на Dart Sass (sass) для корректной компиляции SCSS в современных окружениях.
+
 ## [5.2.4-c10] - 2026-09-16
 
 ### Added

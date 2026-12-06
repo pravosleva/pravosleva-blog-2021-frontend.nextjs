@@ -1,6 +1,13 @@
-import { ReactiveEngine, withCache, Resource } from '@pravosleva/reactive-engine'
+import type { ReactiveEngine, Resource, Computed, Signal } from '@pravosleva/reactive-engine'
+import fs from 'fs'
 import path from 'path'
 import { universalHttpClient } from '~/srv.utils/universalHttpClient'
+
+// Хелпер, чтобы TypeScript при компиляции в CommonJS (tsconfig.server.json)
+// не заменял нативный ESM import() на вызов require()
+const dynamicImport = new Function('specifier', 'return import(specifier)') as <T>(
+  specifier: string
+) => Promise<T>
 
 export interface ILocalSlugItem {
   title: string
@@ -22,118 +29,135 @@ export interface ILocalSlugItem {
 export type TLocalSlugMap = Record<string, ILocalSlugItem>
 
 declare global {
-  var __slugMapCacheServiceInstance: SlugMapCacheService | undefined;
-  // Добавляем глобальную ссылку для таймера, чтобы он не плодился при Hot Reload
-  var __slugMapCacheInterval: NodeJS.Timeout | undefined;
+  // eslint-disable-next-line no-var
+  var __slugMapCacheInstance: SlugMapCacheService | undefined
+  // eslint-disable-next-line no-var
+  var __slugMapCacheInterval: NodeJS.Timeout | undefined
 }
 
 class SlugMapCacheService {
-  public engine: ReactiveEngine
-  public slugMapResource: Resource<TLocalSlugMap>
-  private lastUpdatedTimestamp: number = 0
+  public engine!: ReactiveEngine
+  public slugMapResource!: Resource<TLocalSlugMap>
+  public lastUpdatedTimestamp!: Computed<number>
+  private manualTouchSignal!: Signal<number>
 
   private constructor() {
+    void this.initEngine()
+  }
+
+  public static getInstance(): SlugMapCacheService {
+    if (!global.__slugMapCacheInstance) {
+      global.__slugMapCacheInstance = new SlugMapCacheService()
+    }
+    return global.__slugMapCacheInstance
+  }
+
+  private async initEngine(): Promise<void> {
+    const { ReactiveEngine, withCache } = await dynamicImport<
+      typeof import('@pravosleva/reactive-engine')
+    >('@pravosleva/reactive-engine')
+
     this.engine = new ReactiveEngine({
-      logger: { isEnabled: false, instanceName: 'ServerSlugsSingletonClass' }
+      logger: { isEnabled: false, instanceName: 'ServerSlugsSingletonClass' },
     })
 
+    this.manualTouchSignal = this.engine.signal<number>(0, 'manualTouch')
     const cacheTriggerSignal = this.engine.signal<number>(0, 'cacheTrigger')
     const cacheDeps = this.engine.computed<[number]>(() => [cacheTriggerSignal.value])
 
     this.slugMapResource = this.engine.resource(
       withCache(
-        async ([triggerValue], _abortSignal) => {
-          // Проверяем текущий режим сборки приложения
-          const isDev = process.env.NODE_ENV !== 'production'
+        async ([_triggerValue], _abortSignal) => {
+          const isProd = process.env.NODE_ENV === 'production'
+          const localFilePath = path.resolve(process.cwd(), 'public/static/local.slug-map.json')
 
-          // --- РЕЖИМ DEVELOPMENT: Прямое синхронное чтение с диска ---
-          if (isDev) {
-            console.log(`🛠️  [SlugMapCacheService:${triggerValue}] Режим DEV. Читаем local.slug-map.json синхронно с диска...`)
-            try {
-              const fs = require('fs') // Динамический импорт fs, чтобы Webpack не ругался на клиенте
-              const filePath = path.join(process.cwd(), 'public', 'static', 'local.slug-map.json')
-              
-              if (!fs.existsSync(filePath)) {
-                throw new Error(`Файл не найден по пути: ${filePath}`)
-              }
-
-              const fileContents = fs.readFileSync(filePath, 'utf8')
-              const parsedData = JSON.parse(fileContents) as TLocalSlugMap
-
-              return parsedData
-            } catch (fsError) {
-              console.error('❌ [SlugMapCacheService Dev Error] Ошибка чтения файла с диска:', fsError)
-              // Если файл заблокирован или занят процессом сборщика, делаем мягкий фолбек на сеть
-            }
+          if (!isProd && fs.existsSync(localFilePath)) {
+            console.log(
+              `⚡️ [SlugMapCacheService:0] Режим DEV. Читаем локальный файл local.slug-map.json 👉 ${localFilePath}`
+            )
+            const raw = await fs.promises.readFile(localFilePath, 'utf8')
+            return JSON.parse(raw) as TLocalSlugMap
           }
-          
-          // --- РЕЖИМ PRODUCTION (или фолбек для dev): Стандартный сетевой запрос ---
-          console.log(`📡 [SlugMapCacheService:${triggerValue}] Режим PROD. Запрашиваем local.slug-map.json по сети 👉 ${universalHttpClient.api.defaults.baseURL}`)
-          const mapResult = await universalHttpClient.getNoApiErr<TLocalSlugMap>(`/static/local.slug-map.json?ts=${Date.now()}`)
-          if (!mapResult.isOk || !mapResult.response) {
-            throw new Error(mapResult.message || 'Не удалось загрузить local.slug-map.json')
+
+          const baseUrl =
+            process.env.SRV_CODE_SAMPLES_PROXY_API_BASE_URL || 'https://pravosleva.ru'
+          console.log(
+            `📡 [SlugMapCacheService:0] Режим PROD. Запрашиваем local.slug-map.json по сети 👉 ${baseUrl}`
+          )
+
+          const res = await universalHttpClient.get<TLocalSlugMap>(
+            `${baseUrl}/static/local.slug-map.json`
+          )
+          // @ts-ignore
+          if (res.ok && res.response) {
+            return res.response
           }
-          return mapResult.response
+
+          if (fs.existsSync(localFilePath)) {
+            const raw = await fs.promises.readFile(localFilePath, 'utf8')
+            return JSON.parse(raw) as TLocalSlugMap
+          }
+
+          return {}
         },
-        { ttl: 1 * 60 * 60 * 1000 } // TTL 1h
+        { ttl: 1 * 60 * 60 * 1000 }
       ),
       cacheDeps,
       'resource:/static/local.slug-map.json'
     )
 
-    // Эффект №1: Отслеживает успешное наполнение кэша и фиксирует время
-    this.engine.effect(() => {
-      const state = this.slugMapResource.value
-      if (state && state.data && Object.keys(state.data).length > 0) {
-        this.lastUpdatedTimestamp = Date.now()
-        console.log(`✨ [SlugMapCacheService Cache-Hit] Таймстамп кэша обновлен движком: ${new Date(this.lastUpdatedTimestamp).toLocaleTimeString()}`)
-      }
-    }, 'eff:lastUpdatedTimestamp')
+    const validSlugData = this.engine.computed<TLocalSlugMap | null>(
+      () => {
+        const data = this.slugMapResource.value?.data
+        return data && Object.keys(data).length > 0 ? data : null
+      },
+      'computed:validSlugData'
+    )
 
-    // ОПТИМИЗАЦИЯ 1: Безопасный интервал. Чистим старый таймер, если он остался от Hot Reload в Next.js
+    this.lastUpdatedTimestamp = this.engine.computed<number>(
+      () => {
+        void this.manualTouchSignal.value
+        const data = validSlugData.value
+        if (!data) return 0
+        const now = Date.now()
+        console.log(
+          `✨ [SlugMapCacheService Cache-Hit] Таймстамп кэша обновлен движком: ${new Date(now).toLocaleTimeString()}`
+        )
+        return now
+      },
+      'computed:lastUpdatedTimestamp'
+    )
+
+    void this.lastUpdatedTimestamp.value
+
     if (global.__slugMapCacheInterval) {
       clearInterval(global.__slugMapCacheInterval)
     }
 
-    // Запускаем регулярный Heartbeat для пинания реактивного сигнала раз в 30 секунд
     global.__slugMapCacheInterval = setInterval(() => {
       cacheTriggerSignal.value += 1
-    }, 30 * 60 * 1000) // NOTE: Every 30min
-  }
-
-  public static getInstance(): SlugMapCacheService {
-    if (!global.__slugMapCacheServiceInstance) {
-      global.__slugMapCacheServiceInstance = new SlugMapCacheService()
-    }
-    return global.__slugMapCacheServiceInstance
+    }, 30 * 60 * 1000)
   }
 
   public getMapping(): TLocalSlugMap | null {
-    const state = this.slugMapResource.value
-    return (state && state.data && Object.keys(state.data).length > 0) ? state.data : null
+    const state = this.slugMapResource?.value
+    return state && state.data && Object.keys(state.data).length > 0 ? state.data : null
   }
 
   public updateTimestampDirectly(): void {
-    this.lastUpdatedTimestamp = Date.now()
+    if (this.manualTouchSignal) {
+      this.manualTouchSignal.value += 1
+    }
   }
 
   public getHumanReadableAge(): string {
-    if (this.lastUpdatedTimestamp === 0) return 'never'
-    
-    const diffInSeconds = Math.floor((Date.now() - this.lastUpdatedTimestamp) / 1000)
-    
-    if (diffInSeconds >= 30) {
-      return `expired (${diffInSeconds} sec ago)`
-    }
-
-    if (diffInSeconds < 5) return 'just now'
-    if (diffInSeconds < 60) return `${diffInSeconds} sec ago`
-    
-    const minutes = Math.floor(diffInSeconds / 60)
-    const seconds = diffInSeconds % 60
-    
-    if (seconds === 0) return `${minutes} min ago`
-    return `${minutes} min ${seconds} sec ago`
+    const ts = this.lastUpdatedTimestamp?.value ?? 0
+    if (ts === 0) return 'never'
+    const diffSec = Math.floor((Date.now() - ts) / 1000)
+    if (diffSec < 60) return `${diffSec}s ago`
+    const diffMin = Math.floor(diffSec / 60)
+    if (diffMin < 60) return `${diffMin}m ago`
+    return `${Math.floor(diffMin / 60)}h ago`
   }
 }
 

@@ -273,79 +273,83 @@ export const EdnaExp: React.FC<IEdnaExpProps> = ({
         </div>
 
         {/* СОРЕВНОВАТЕЛЬНЫЕ ТЕХНОЛОГИЧЕСКИЕ КНОПКИ ДЕЙСТВИЯ ПУЛЬТА */}
-        <div 
-          style={{ 
-            display: 'flex', 
-            gap: '10px', 
-            flexWrap: 'wrap',
-            opacity: isWidgetApiReady ? 1 : 0.4,
-            transition: 'opacity 0.3s ease'
-          }}
-        >
-          {/* Кнопка 1: Инкремент баджа уведомлений */}
-          <button
-            onClick={logic.callWidgetIncrement}
-            disabled={!isWidgetApiReady}
-            style={{
-              padding: '6px 14px',
-              borderRadius: '24px',
-              border: 'none',
-              // backgroundColor: '#00b7ff',
-              color: '#fff',
-              fontSize: '0.85em',
-              fontWeight: 'bold',
-              fontFamily: 'Montserrat, system-ui',
+        {
+          isWidgetApiReady && (
+            <div 
+              style={{ 
+                display: 'flex', 
+                gap: '10px', 
+                flexWrap: 'wrap',
+                opacity: isWidgetApiReady ? 1 : 0.4,
+                transition: 'opacity 0.3s ease'
+              }}
+            >
+              {/* Кнопка 1: Инкремент баджа уведомлений */}
+              <button
+                onClick={logic.callWidgetIncrement}
+                disabled={!isWidgetApiReady}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: '24px',
+                  border: 'none',
+                  // backgroundColor: '#00b7ff',
+                  color: '#fff',
+                  fontSize: '0.85em',
+                  fontWeight: 'bold',
+                  fontFamily: 'Montserrat, system-ui',
 
-              // border: 'none',
-              backgroundColor: isWidgetApiReady ? '#00b7ff' : '#444',
-              // color: '#fff',
-              // fontSize: '0.85em',
-              // fontWeight: 'bold',
-              cursor: isWidgetApiReady ? 'pointer' : 'not-allowed',
-              // fontFamily: 'Montserrat, system-ui',
-              boxShadow: isWidgetApiReady ? '0 4px 14px rgba(0, 183, 255, 0.3)' : 'none',
-              transform: 'translateY(0px)',
-              transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-              WebkitTapHighlightColor: 'transparent',
-            }}
-            onMouseOver={(e) => isWidgetApiReady && (e.currentTarget.style.backgroundColor = '#00a3e0')}
-            onMouseOut={(e) => isWidgetApiReady && (e.currentTarget.style.backgroundColor = '#00b7ff')}
-          >
-            🚀 Отправить инкремент (API)
-          </button>
+                  // border: 'none',
+                  backgroundColor: isWidgetApiReady ? '#00b7ff' : '#444',
+                  // color: '#fff',
+                  // fontSize: '0.85em',
+                  // fontWeight: 'bold',
+                  cursor: isWidgetApiReady ? 'pointer' : 'not-allowed',
+                  // fontFamily: 'Montserrat, system-ui',
+                  boxShadow: isWidgetApiReady ? '0 4px 14px rgba(0, 183, 255, 0.3)' : 'none',
+                  transform: 'translateY(0px)',
+                  transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                  WebkitTapHighlightColor: 'transparent',
+                }}
+                onMouseOver={(e) => isWidgetApiReady && (e.currentTarget.style.backgroundColor = '#00a3e0')}
+                onMouseOut={(e) => isWidgetApiReady && (e.currentTarget.style.backgroundColor = '#00b7ff')}
+              >
+                🚀 Отправить инкремент (API)
+              </button>
 
-          {/* Кнопка 2: Переключатель инверсии тем виджета */}
-          <button
-            onClick={logic.callWidgetToggleTheme}
-            disabled={!isWidgetApiReady}
-            style={{
-              padding: '6px 14px',
-              borderRadius: '24px',
-              // border: 'none',
-              // backgroundColor: '#00b7ff',
-              // color: '#fff',
-              fontSize: '0.85em',
-              fontWeight: 'bold',
-              fontFamily: 'Montserrat, system-ui',
-              
-              // padding: '10px 18px',
-              // borderRadius: '14px',
-              border: isWidgetApiReady ? '1px solid #00b7ff' : '1px solid #555',
-              backgroundColor: 'transparent',
-              color: isWidgetApiReady ? '#00b7ff' : '#666',
-              // fontSize: '0.85em',
-              // fontWeight: 'bold',
-              cursor: isWidgetApiReady ? 'pointer' : 'not-allowed',
-              // fontFamily: 'Montserrat, system-ui',
-              transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-              WebkitTapHighlightColor: 'transparent',
-            }}
-            onMouseOver={(e) => isWidgetApiReady && (e.currentTarget.style.backgroundColor = 'rgba(0, 183, 255, 0.08)')}
-            onMouseOut={(e) => isWidgetApiReady && (e.currentTarget.style.backgroundColor = 'transparent')}
-          >
-            🌗 Инвертировать скин
-          </button>
-        </div>
+              {/* Кнопка 2: Переключатель инверсии тем виджета */}
+              <button
+                onClick={logic.callWidgetToggleTheme}
+                disabled={!isWidgetApiReady}
+                style={{
+                  padding: '6px 14px',
+                  borderRadius: '24px',
+                  // border: 'none',
+                  // backgroundColor: '#00b7ff',
+                  // color: '#fff',
+                  fontSize: '0.85em',
+                  fontWeight: 'bold',
+                  fontFamily: 'Montserrat, system-ui',
+                  
+                  // padding: '10px 18px',
+                  // borderRadius: '14px',
+                  border: isWidgetApiReady ? '1px solid #00b7ff' : '1px solid #555',
+                  backgroundColor: 'transparent',
+                  color: isWidgetApiReady ? '#00b7ff' : '#666',
+                  // fontSize: '0.85em',
+                  // fontWeight: 'bold',
+                  cursor: isWidgetApiReady ? 'pointer' : 'not-allowed',
+                  // fontFamily: 'Montserrat, system-ui',
+                  transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                  WebkitTapHighlightColor: 'transparent',
+                }}
+                onMouseOver={(e) => isWidgetApiReady && (e.currentTarget.style.backgroundColor = 'rgba(0, 183, 255, 0.08)')}
+                onMouseOut={(e) => isWidgetApiReady && (e.currentTarget.style.backgroundColor = 'transparent')}
+              >
+                🌗 Инвертировать скин
+              </button>
+            </div>
+          )
+        }
       </div>
 
     </div>

@@ -8,6 +8,8 @@ export function useReactiveResource<T>(resource: Resource<T>): ResourceState<T> 
     loading: resource.loading,
     error: resource.error,
     isRetrying: resource.isRetrying || false,
+    attemptIndex: resource.attemptIndex || 0,
+    retryCount: resource.retryCount || 0,
   }))
 
   useEffect(() => {
@@ -21,6 +23,8 @@ export function useReactiveResource<T>(resource: Resource<T>): ResourceState<T> 
           loading: nextState.loading,
           error: nextState.error,
           isRetrying: nextState.isRetrying,
+          attemptIndex: nextState.attemptIndex,
+          retryCount: nextState.retryCount,
         })
       })
       

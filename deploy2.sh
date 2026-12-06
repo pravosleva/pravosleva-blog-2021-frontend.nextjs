@@ -62,6 +62,7 @@ REMOTE_ROOT=$(read_env BASH_REMOTE_ROOT .env."$1")
 # - Формируем динамические пути на основе прочитанного
 deploy_path_build_dir="${DEPLOY_HOST}:${REMOTE_ROOT}/.next"
 deploy_path_public_dir="${DEPLOY_HOST}:${REMOTE_ROOT}/public"
+#deploy_path_scripts_dir="${DEPLOY_HOST}:${REMOTE_ROOT}/scripts"
 #deploy_path_server_dist_dir="${DEPLOY_HOST}:${REMOTE_ROOT}/server.dist"
 #deploy_path_node_modules_dir="${DEPLOY_HOST}:${REMOTE_ROOT}/node_modules"
 #deploy_path_config_file="${DEPLOY_HOST}:${REMOTE_ROOT}/next.config.js"
@@ -75,6 +76,7 @@ rsync -av --delete \
   --exclude="static/css/src/" \
   --exclude="static/common/src/" \
   public/ $deploy_path_public_dir &&
+#rsync -av --delete scripts/ $deploy_path_scripts_dir &&
 echo '-- 🚀 SOURCE DIRECTORIES EXCLUDED SUCCESSFULLY' &&
 # -/
 # - Others
