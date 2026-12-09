@@ -6,7 +6,7 @@ import * as React from 'react'
 // import { CarSelectSample } from '~/components/Autopark2022/components/CarSelectSample'
 import { Layout } from '~/components/Layout'
 import Head from 'next/head'
-import { ProjectsPage } from '~/components/ProjectsPage'
+// import { ProjectsPage } from '~/components/ProjectsPage'
 // import { SocketLab } from '~/components/SocketLab'
 import { getInitialPropsBase, IPageContext, setCommonStore } from '~/utils/next'
 
@@ -105,7 +105,8 @@ const Index = () => {
         <link href="/static/css/min/project-list.css" rel="stylesheet" />
       </Head>
       <Layout>
-        <ProjectsPage />
+        {/* <ProjectsPage /> */}
+        <b>NO CONTENT</b>
         {/* <Container maxWidth="sm">
           <Box
             sx={{

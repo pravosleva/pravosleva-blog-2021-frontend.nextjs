@@ -1,0 +1,248 @@
+---
+title: "Reactive Engine: Обзор версии 3.1.1-alpha.5"
+brief: 'История о том, как мы ужали реактивный узел на 35%, написали Zero-VDOM JSX за 2.2 кБ и проверили всё на живом радаре против React, Vue, Angular и Preact'
+bg_src: '/static/img/blog/reactive-engine.habr.721299f528d0fb2f883bfffc55288641.webp'
+bg_size: { w: 780, h: 537 }
+bg_type: 'image/webp'
+
+createdAt: "2026-12-09T01:52:59.816Z"
+updatedAt: "2026-12-09T01:52:59.816Z"
+priority: 0.8
+
+author: "Den Pol"
+tags: ["react", "reactivity", "reactive_engine", "реактивность", "реактивное_программирование", "javascript"]
+category: "news"
+isPrivate: false
+isDisabledForMainBlogPage: true
+---
+Привет, Хабр! (или что там еще)
+
+Меня зовут Денис, я развиваю библиотеку реактивного управления состоянием **@pravosleva/reactive-engine**. В серии релизов v3.0 мы перевели ядро на интрузивные двусвязные списки `NodeLink` и пулинг памяти `LinkPool`, убрав аллокации в горячем пути и выйдя на первое место в вычислительном коллайдере (mol-collider-benchmark).
+
+В рамках подготовки релиза **v3.1.1**, мы решили пойти дальше по двум направлениям:
+1. Провести жесткий аудит потребления памяти на уровне структуры каждого узла `ReactiveNode` в V8.
+2. Попробовать решить давнюю головную боль при работе с React — когда даже с `React.memo`, `useMemo` и `useCallback` точечное обновление ячейки или строки списка вынуждает прогонять `map`, аллоцировать виртуальные узлы и сверять дерево Fiber.
+
+Так в библиотеке появились два экспериментальных подмодуля — декларативный Zero-VDOM рендерер `@pravosleva/reactive-engine/dom` (`~2.2 kB` Gzip) и реактивный роутер `@pravosleva/reactive-engine/router` (`~1.4 kB` Gzip). А чтобы не оценивать их в вакууме на синтетических таблицах, из чистого инженерного любопытства мы собрали 5 одинаковых веб-приложений **ADS-B Live Radar** (живая карта Leaflet, поллинг авиатрафика, поиск по 1 500 бортам) и прогнали их через Playwright + Chrome DevTools Protocol.
+
+Ниже — разбор того, что внутри v3.1, как это устроено и какие цифры мы получили.
+
+## Оптимизация ядра: минус 34.6% оперативной памяти на узел
+
+В синтетических бенчмарках памяти (например, [reactive-memory-benchmark](https://github.com/pravosleva/reactive-memory-benchmark), где в памяти одновременно создаются тысячи графов и эффектов) мы заметили, что при нулевых аллокациях в тике (`0` Minor GC) наш статический вес одного узла составлял `647.8 B`. Профилирование кучи V8 показало три источника лишних байтов.
+
+### Ленивая инициализация обёртки `IEffect`
+
+Раньше при каждом вызове `engine.effect(fn)` движок создавал не только внутренний узел `ReactiveNode`, но и публичный объект-обёртку `IEffect` с четырьмя замыканиями (`dispose`, `run`, `getId`, `isDisposed`) для логгера и DevTools. В реальных приложениях 99% эффектов никогда не инспектируются вручную.
+
+Мы перенесли создание `IEffect` в ленивый геттер `node.wrapper`:
+```ts
+// В горячем пути создаётся только плоский мономорфный ReactiveNode
+const node = new ReactiveNode(NodeType.EFFECT, fn, id)
+
+// А публичный интерфейс IEffect материализуется только при обращении из отладчика
+get wrapper(): IEffect {
+  if (!this._wrapper) {
+    this._wrapper = {
+      id: this.id,
+      dispose: () => disposeNode(this),
+      // ...
+    }
+  }
+  return this._wrapper
+}
+```
+
+### Интрузивный список корневых узлов вместо `Set<ReactiveNode>`
+
+Ядро движка должно отслеживать все созданные в нём корневые узлы, чтобы уметь корректно очистить инстанс при вызове `engine.destroy()`. Раньше для этого использовалась коллекция `ownedNodes: Set<ReactiveNode>`.
+
+На 10 000 узлов хэш-таблица `Set` в V8 съедает десятки килобайт на внутренние бакеты и таблицы переходов, а удаление каждого узла требует поиска по хэшу. Мы добавили два указателя прямо в `ReactiveNode` — `prevEngineOwned` и `nextEngineOwned` — и превратили реестр движка в интрузивный двусвязный список:
+```ts
+// Вставка в конец списка — 4 присваивания, 0 аллокаций
+if (this.engineOwnedTail) {
+  this.engineOwnedTail.nextEngineOwned = node
+  node.prevEngineOwned = this.engineOwnedTail
+  this.engineOwnedTail = node
+} else {
+  this.engineOwnedHead = this.engineOwnedTail = node
+}
+
+// Удаление в disposeNode() — строго за O(1) без поиска в Set
+if (node.prevEngineOwned) node.prevEngineOwned.nextEngineOwned = node.nextEngineOwned
+if (node.nextEngineOwned) node.nextEngineOwned.prevEngineOwned = node.prevEngineOwned
+```
+
+### Прямой вызов `node.fn` и очистка полей
+
+Мы убрали промежуточную функцию-обёртку вокруг пользовательского колбэка эффекта (теперь `runEffectNode` вызывает `node.fn()` напрямую, а проверка логгера выполняется внутри рантайма) и удалили неиспользуемое поле `_prevValue` из класса узла.
+
+### Итоги замеров ядра (Node.js v22.20, Linux x64)
+- **Статический вес узла (`Node (B)`):** снизился с `647.8 B` до `423.9 B` (-34.6%). В [reactive-memory-benchmark](https://github.com/pravosleva/reactive-memory-benchmark) библиотека поднялась на 5-е место в общем зачёте памяти среди всех JS-движков (`0` сборок Minor GC и `0 ms` пауз GC в тике).
+- **Вычислительный коллайдер ([mol-collider-benchmark](https://github.com/pravosleva/mol-collider-benchmark)):** удержано 1-е место (5 099 ops/sec, `0.026 B/iter` удержанной памяти).
+- **Покадровый ромб ([reactive-diamond-benchmark](https://github.com/pravosleva/reactive-diamond-benchmark)):** минимальные аллокации на уровне чистого JavaScript (`464 B` на кадр) и нулевые аллокации в горячем пути по данным `V8 Heap Probe` (`0.010–0.166 B/op` на миллион итераций).
+
+## Экспериментальный Zero-VDOM JSX
+
+Когда бизнес-логика уже живёт на сигналах в изолированном сервисе `AbstractService`, тянуть ради отрисовки интерфейса целый React с Virtual DOM часто кажется избыточным. Нам хотелось получить привычный синтаксис JSX и строгую типизацию TypeScript, но с моделью исполнения без VDOM (по духу близкой к SolidJS и Vanilla DOM).
+
+В `@pravosleva/reactive-engine/dom` (`~2.2 kB` Gzip) работает простое правило: **функция компонента выполняется ровно один раз при монтировании.**
+
+Если вы передаёте в JSX сигнал `count` или функцию-геттер `() => ...`, рантайм создаёт микро-эффект `bindEffect`, привязанный напрямую к текстовому узлу Text, атрибуту или конкретному CSS-свойству:
+```ts
+/** @jsxImportSource @pravosleva/reactive-engine/dom */
+import { BaseREServiceEnhanced, ReactiveEngine } from '@pravosleva/reactive-engine'
+import { For, Show, domInject, mount } from '@pravosleva/reactive-engine/dom'
+
+interface PlaneDto {
+  hex: string
+  callsign: string
+  alt: number | string
+}
+
+class RadarService extends BaseREServiceEnhanced {
+  public readonly planes = this.engine.signal<PlaneDto[]>([])
+  public readonly selectedHex = this.engine.signal<string | null>(null)
+  public readonly query = this.engine.signal('')
+
+  public readonly filteredPlanes = this.engine.computed(() => {
+    const q = this.query.value.trim().toUpperCase()
+    if (!q) return this.planes.value
+    return this.planes.value.filter((p) => p.callsign.includes(q))
+  })
+}
+
+const RadarSidebar = () => {
+  // Получаем сервис из DI-контейнера движка без пропсов и Context Provider
+  const radar = domInject(RadarService)
+
+  return (
+    <aside class="sidebar">
+      <input
+        type="text"
+        placeholder="Поиск по позывному..."
+        value={radar.query}
+        onInput={(e: Event) => {
+          radar.query.value = (e.target as HTMLInputElement).value
+        }}
+      />
+
+      <Show
+        when={() => radar.filteredPlanes.value.length > 0}
+        fallback={<p>Рейсы не найдены</p>}
+      >
+        <ul class="plane-list">
+          <For each={radar.filteredPlanes} keyFn={(p) => p.hex}>
+            {(plane) => (
+              <li
+                // При клике обновляется только className у двух строк, а не весь список
+                class={() => (radar.selectedHex.value === plane.hex ? 'selected' : '')}
+                onClick={() => {
+                  radar.selectedHex.value = plane.hex
+                }}
+              >
+                <strong>{plane.callsign}</strong>
+                <span>{plane.alt} ft</span>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
+    </aside>
+  )
+}
+
+mount(document.getElementById('app')!, RadarSidebar, new ReactiveEngine())
+```
+
+### Как мы оптимизировали большие списки `<For>` на 1 500+ элементов
+
+Во время стресс-тестов на списках из 1 500 строк мы наткнулись на классическую ловушку DOM-рендереров:
+1. **Сброс O(N²) при очистке скоупов:** изначально дочерние скоупы строк регистрировались в массиве `cleanups` родительского компонента, и при массовой фильтрации удаление элементов через `indexOf` + `splice` давало квадратичную сложность. Мы перевели `cleanups` на `Set<CleanupFn>` и отвязали скоупы строк `<For>` от родительского `cleanups` (так как `<For>` сам хранит все строки в `Map` и чистит их при размонтировании).
+2. **Пакетная вставка и удаление через `Range`:** при первичном заполнении пустого списка все 1 500 узлов собираются в один `DocumentFragment` и вставляются за один вызов `insertBefore`. А при фильтрации (когда из 1 500 строк разом удаляется 1 000 соседних элементов) смежные диапазоны удаляются одним нативным вызовом `range.deleteContents()` вместо тысячи вызовов `removeChild`.
+
+## Клиентский роутер на сигналах
+
+Чтобы не тянуть сторонние роутеры в автономные виджеты и микрофронтенды, мы добавили `@pravosleva/reactive-engine/router` (`~1.4 kB` Gzip, также входит в UMD-бандл для работы без сборщика).
+
+Всё состояние роутера (`path`, `params`, `query`, `matched`) — это обычные реактивные сигналы ядра. Поэтому параметры маршрута можно читать как в JSX, так и передавать напрямую в `engine.resource()` внутри сервисов:
+```ts
+/** @jsxImportSource @pravosleva/reactive-engine/dom */
+import { ReactiveEngine } from '@pravosleva/reactive-engine'
+import { mount } from '@pravosleva/reactive-engine/dom'
+import { createRouter, Link, RouterView, useRouter } from '@pravosleva/reactive-engine/router'
+
+const engine = new ReactiveEngine()
+
+const FlightPage = () => {
+  const router = useRouter()
+  return (
+    <section>
+      <h2>Карточка борта: {() => router.params.value.hex}</h2>
+      <p>Вкладка: {() => router.query.value.tab ?? 'telemetry'}</p>
+      <button onClick={() => router.back()}>← Назад к карте</button>
+    </section>
+  )
+}
+
+const router = createRouter({
+  engine,
+  mode: 'hash', // Поддерживает и 'history', и 'hash' для статических страниц
+  routes: [
+    { path: '/', component: () => <div>Обзор воздушного пространства</div> },
+    {
+      path: '/flight/:hex',
+      beforeEnter: ({ params }) => (params.hex.length === 6 ? true : '/'),
+      component: FlightPage,
+    },
+    { path: '*', component: () => <div>404 — Страница не найдена</div> },
+  ],
+})
+
+const App = () => (
+  <div class="layout">
+    <nav>
+      <Link to="/" exact activeClass="is-active">Радар</Link>
+      <Link to="/flight/a8304e?tab=route" activeClass="is-active">Рейс A8304E</Link>
+    </nav>
+    <main>
+      {/* При смене маршрута старый компонент и все его эффекты уничтожаются через disposeScope */}
+      <RouterView router={router} fallback={<div>Маршрут не найден</div>} />
+    </main>
+  </div>
+)
+
+mount(document.getElementById('app')!, App, engine)
+```
+
+## Проверка в «боевых» условиях: ADS-B Live Radar
+
+Синтетические таблицы на 1 000 ячеек отлично показывают цену VDOM (там `/dom` обгоняет мемоизированный `React.memo` в 1 815 раз: `1.58 ms` против `2 871.17 ms`), но в реальном приложении львиную долю работы забирают браузерный `Layout`, карта и сетевой слой.
+
+Чтобы увидеть честную картину в реальном браузере, мы собрали **5 идентичных** приложений **ADS-B Live Radar** (полноэкранная карта Leaflet, периодический поллинг координат, мгновенный поиск по 1 500 активным бортам, закрепление рейсов красным маркером на карте и сворачиваемый HUD).
+
+Важный момент для чистоты эксперимента: все 4 конкурента реализованы исключительно на их чистых нативных примитивах, без прослоек и адаптеров:
+- `@pravosleva/reactive-engine/dom` — наш экспериментальный Zero-VDOM JSX 👉 [ссылка на стенд](https://pravosleva.ru/docs/_exp/reactive-engine/reactive-adsb-radar/);
+- `Preact` + `@preact/signals` — нативные сигналы Preact + `memo` 👉 [ссылка на стенд](https://pravosleva.ru/docs/_exp/reactive-engine/reactive-adsb-radar-preact/);
+- `Vue 3.5+` — нативный Composition API (`ref`, `shallowRef`, `computed`, `watchEffect`) 👉 [ссылка на стенд](https://pravosleva.ru/docs/_exp/reactive-engine/reactive-adsb-radar-vue/);
+- `Angular 20+ Zoneless` — нативные `signal`, `computed`, `effect` без `zone.js` 👉 [ссылка на стенд](https://pravosleva.ru/docs/_exp/reactive-engine/reactive-adsb-radar-angular/);
+- `React 19` — оптимизированная реализация на `useState` / `useMemo` / `useCallback` и мемоизированных строках `React.memo` 👉 [ссылка на стенд](https://pravosleva.ru/docs/_exp/reactive-engine/reactive-adsb-radar-react/);
+- `Effector + React 19` (чисто из любопытства) 👉 [ссылка на стенд](https://pravosleva.ru/docs/_exp/reactive-engine/reactive-adsb-radar-effector/).
+
+![](/static/img/blog/reactive-engine/3.1/radar-comparison.png)
+
+### Методика замера (`Playwright + Chrome DevTools Protocol`)
+
+Чтобы исключить сетевые задержки и `429 Too Many Requests` от внешнего API, скрипт в изолированном Chromium перехватывает сетевые запросы и отдаёт детерминированный снимок из 1 500 самолётов. После холодного старта (`Boot + 1500 Rows`) и прогрева JIT скрипт прогоняет 30 стресс-циклов UI (поиск по позывному, клик по рейсу с автоскроллом и сброс фильтра) плюс несколько живых тиков обновления высот и координат всех 1 500 бортов, после чего принудительно вызывает сборку мусора V8 (`HeapProfiler.collectGarbage`) и снимает метрики CDP.
+
+Что показывают эти цифры:
+1. **Вес бандла и холодный старт:** за вычетом `~43 kB` Gzip самой библиотеки карт Leaflet чистый вес нашего рендерера, роутера и ядра реактивности составляет всего `~13.5 kB` Gzip. По скорости холодного старта и рендера 1 500 строк (`1 016.4 ms`) Zero-VDOM JSX обошёл всех четырёх конкурентов.
+2. **Экономия памяти (`JS Heap`):** полное отсутствие дерева виртуальных нод (VDOM) и Fiber-структур позволило уложиться в `7.54 MB` — это на **38.8% меньше,** чем у `React 19` (`12.32 MB`), и на 20.9% меньше, чем у `Preact + Signals` (`9.53 MB`).
+3. **Честный компромисс (`V8 Script` на массовом пересоздании строк):** в сценарии полной перестройки 1 500 строк (когда поиск сбрасывается и создаются 1 000 новых `<li>` с 2 000 реактивных привязок на атрибуты) VDOM-движки Preact и Vue тратят меньше чистого времени V8 (`1.36–1.39 s` против `3.28 s`), так как в их строках нет подписок на глобальный `selectedHex`. Но за счёт выигрыша на холодном старте и отсутствия GC-пауз общее время прохождения сценария у всех лидеров остаётся на одном уровне (~13.8–14.5 секунд, из которых ~70% занимает перерисовка 1 500 иконок в Leaflet).
+
+## Заключение и ссылки
+
+Релиз **v3.1** подтвердил главную гипотезу: компактное реактивное ядро на интрузивных списках вместе с тонкой Zero-VDOM прослойкой в 2 кБ способно конкурировать с взрослыми фреймворками по скорости старта и заметно выигрывать у них по потреблению оперативной памяти.
+
+- **Репозиторий и документация:** [reactive-engine](https://github.com/garage-13/reactive-engine) (в разделе State Management Patterns уже добавлены руководства №21 и №22 по `/dom` и `/router` на русском и английском языках);
+- **Репозиторий сравнительного стенда и графики:** [compare-radars](https://github.com/pravosleva/compare-radars) — можно склонировать и прогнать бенчмарк на своём железе одной командой `yarn bench`.

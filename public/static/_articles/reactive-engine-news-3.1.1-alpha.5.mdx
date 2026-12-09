@@ -1,0 +1,757 @@
+---
+title: "Reactive Engine: Обзор версии 3.1.1-alpha.5"
+brief: 'В этом релизе мы сфокусировались на двух направлениях: сделали само реактивное ядро ещё компактнее в памяти V8 и добавили два экспериментальных подмодуля — декларативный рендерер без Virtual DOM и клиентский роутер, чтобы на базе движка можно было собирать полноценные SPA без тяжелых внешних фреймворков.'
+bg_src: '/static/img/blog/reactive-engine.habr.721299f528d0fb2f883bfffc55288641.webp'
+bg_size: { w: 780, h: 537 }
+bg_type: 'image/webp'
+
+createdAt: "2026-12-09T01:52:59.816Z"
+updatedAt: "2026-12-09T01:52:59.816Z"
+priority: 0.8
+
+author: "Den Pol"
+tags: ["react", "reactivity", "reactive_engine", "реактивность", "реактивное_программирование", "javascript"]
+category: "news"
+isPrivate: false
+isDisabledForMainBlogPage: true
+---
+# минус 35% памяти на узел, Zero-VDOM JSX и роутинг на сигналах
+
+Скоро выходит обновление **@pravosleva/reactive-engine v3.1 (3.1.1).** В этом релизе мы сфокусировались на двух направлениях: сделали само реактивное ядро ещё компактнее в памяти V8 и добавили два экспериментальных подмодуля — декларативный рендерер без Virtual DOM и клиентский роутер, чтобы на базе движка можно было собирать полноценные SPA без тяжелых внешних фреймворков.
+
+## Оптимизация ядра: минус 34.6% оперативной памяти на каждый узел
+
+В серии v3.0 мы перевели граф зависимостей на интрузивные двусвязные списки `NodeLink` и пулинг объектов `LinkPool`, убрав аллокации в горячем пути. В v3.1 мы провели аудит самой структуры реактивного узла `ReactiveNode` и жизненных циклов эффектов:
+- Добавлена **ленивая инициализация обёртки IEffect.** Раньше при каждом вызове `engine.effect()` создавался объект-обёртка и 4 замыкания для отладки и метаданных. Теперь в горячем пути создаётся только компактный `ReactiveNode`, а публичная обёртка `IEffect` инициализируется лениво через геттер — исключительно при обращении из логгера или DevTools.
+- **Интрузивный список корневых узлов движка:** мы избавились от коллекции `ownedNodes`: `Set<ReactiveNode>` внутри ядра и перевели владение узлами на интрузивный двусвязный список (`prevEngineOwned` / `nextEngineOwned`). Это убрало накладные расходы хэш-таблицы V8 и сделало удаление узла в `disposeNode()` строгим O(1).
+- **Прямой вызов эффектов и очистка структуры:** пользовательский колбэк теперь сохраняется напрямую в `node.fn` без промежуточной функции-обёртки, а из `ReactiveNode` удалено лишнее поле `_prevValue`.
+
+![](/static/img/blog/reactive-engine/3.1/issue3-footprint-dom-v3.1.1.png)
+
+### Что показали замеры (Node.js v22.20, Linux x64)
+
+- **Статический вес одного узла `Node (B)`: снизился** с `647.8 B` до `423.9 B` (-34.6%). В [reactive-memory-benchmark](https://github.com/pravosleva/reactive-memory-benchmark) движок поднялся на 5-е место в общем зачёте памяти среди всех JS-библиотек реактивности (`0` сборок Minor GC и `0 ms` пауз GC в тике).
+- **Вычислительный коллайдер ([mol-collider-benchmark](https://github.com/pravosleva/mol-collider-benchmark)):** удержано 1-е место (`5 099 ops/sec`, `0.026 B/iter` удержанной памяти).
+- **Покадровый тест ([reactive-diamond-benchmark](https://github.com/pravosleva/reactive-diamond-benchmark)):** минимальные аллокации на уровне чистого JavaScript (`464 B` на кадр) и нулевые аллокации в горячем пути по данным `V8 Heap Probe` (`0.010–0.166 B/op` на миллион итераций).
+
+### Проверка в «боевых» условиях: ADS-B Live Radar против 4 популярных фреймворков
+
+Чтобы проверить экспериментальный UI-слой не только на синтетических таблицах, мы собрали 5 идентичных приложений **ADS-B Live Radar** (полноэкранная карта Leaflet, периодический поллинг координат, поиск по 1 500 активным бортам в реальном времени, закрепление рейсов и сворачиваемый HUD) — на нативных примитивах каждого фреймворка без прослоек и адаптеров:
+
+![](/static/img/blog/reactive-engine/3.1/radar-comparison.png)
+
+_(За вычетом ~43 kB Gzip самой библиотеки карт Leaflet чистый вес нашего рендерера, роутера и ядра реактивности составил всего **~13.5 kB Gzip** — более чем в 2 раза легче сборки на React 19 и с экономией **38.8% оперативной памяти.**)_
+
+## ⚡️ Экспериментальный Zero-VDOM рендерер на сигналах
+
+Всё началось с желания обойти архитектурный оверхед React при частых точечных обновлениях интерфейса, где даже с React.memo изменение одной ячейки таблицы заставляет прогонять map по массиву и пересобирать виртуальное дерево.
+
+Так появился подмодуль `@pravosleva/reactive-engine/dom` (~2.2 kB Gzip):
+- **Компонент вызывается ровно один раз при монтировании.** Внутри JSX нет перерисовок функций и сверки Virtual DOM.
+- **Точечные привязки к реальному DOM:** сигналы (`Signal`), вычисляемые свойства (`Computed`) и функции-геттеры `() => ...` привязываются напрямую к конкретному текстовому узлу Text, атрибуту или отдельному CSS-свойству (`style={{ opacity: () => ... }}`).
+- **Примитивы управления потоком и DI:**
+   - `<Show when={...} fallback={...}>` — условный рендер с автоматической очисткой скоупа ветки при переключении;
+   - `<For each={...} keyFn={...}>` — списки по ключам с пакетной вставкой через `DocumentFragment` и удалением смежных диапазонов через `Range.deleteContents()`;
+   - `domInject()` и `useEngine()` — получение сервисов (`BaseREServiceEnhanced` / `AbstractService`) прямо внутри JSX-компонентов без прокидывания пропсов;
+   - `h(...)` — полная поддержка без сборщика (Vanilla JS + UMD-бандл).
+
+## ⚡️ Экспериментальный клиентский роутер на сигналах
+
+Вторым экспериментальным модулем стал реактивный роутер `@pravosleva/reactive-engine/router` (~1.4 kB Gzip, также включённый в UMD-сборку):
+- **Два режима работы:** классический `history` (HTML5 History API с поддержкой префикса `base`) и `hash` (`#/flight/a8304e` — для автономных HTML-файлов, GitHub Pages и встраиваемых виджетов без настройки серверного fallback).
+- **Всё состояние маршрута — это сигналы:** `router.path`, `router.params` (`/flight/:hex`) и `router.query` (`?tab=telemetry`) можно читать как в JSX, так и напрямую внутри `engine.resource()` в сервисах.
+- **Навигационные хуки и защита от утечек:** поддержка `beforeEnter` (блокировка перехода или редирект), компонент `<Link>` с реактивным обновлением .active без перерисовки меню и `<RouterView>`, который при смене маршрута гарантированно уничтожает скоуп и эффекты ушедшей страницы.
+
+Ниже — полный, автономный и понятный пример HTML-страницы для новичков на базе UMD-бандла `reactive-engine@3.1.1-alpha.5.umd.js`.
+
+В одном небольшом файле (~140 строк) он наглядно демонстрирует все новые возможности **v3.1.1** без сборщиков и транспиляторов:
+
+1. `BaseREServiceEnhanced` + DI (`domInject`) — логика и данные живут в изолированном сервисе, а компоненты получают его без прокидывания пропсов;
+2. Точечные привязки (`signal` / `computed` / геттеры `() => ...`) — счётчик и стили обновляются напрямую в реальном DOM без перерисовки компонентов;
+3. `<Show>` и `<For>` — условный рендеринг и списки с переиспользованием DOM-узлов;
+4. Клиентский роутинг (`createRouter`, `Link`, `RouterView`) в режиме `hash` (`#/`, `#/task/:id`, `#/about`), который идеально работает даже при открытии файла с диска (`file://`).
+```html
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reactive Engine Zero-VDOM UMD Express Start</title>
+  <script src="https://pravosleva.ru/docs/_exp/reactive-engine/reactive-engine@3.1.1-alpha.6.umd.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0d1117; color: #f0f6fc; padding: 24px; margin: 0; }
+    .card { max-width: 560px; margin: 0 auto; background: #161b22; border: 1px solid #30363d; border-radius: 24px; padding: 20px; }
+    nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid #30363d; flex-wrap: wrap; }
+    .nav-links { display: flex; gap: 6px; }
+    .nav-link { color: #8b949e; text-decoration: none; padding: 6px 12px; border-radius: 6px; font-size: 14px; font-weight: 600; }
+    .nav-link:hover { color: #f0f6fc; background: #21262d; }
+    .nav-link.active { color: #f0f6fc; background: #1f6feb; }
+    .sync-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #8b949e; cursor: pointer; background: #0d1117; padding: 5px 10px; border-radius: 999px; border: 1px solid #30363d; user-select: none; }
+    .sync-toggle input { accent-color: #238636; cursor: pointer; margin: 0; }
+    .form-box { display: grid; gap: 8px; margin-top: 12px; background: #0d1117; padding: 12px; border-radius: 16px; border: 1px solid #30363d; }
+    .input-row { display: flex; gap: 8px; }
+    input[type="text"] { flex: 1; background: #161b22; border: 1px solid #30363d; border-radius: 6px; padding: 8px 12px; color: #f0f6fc; font-size: 13.5px; outline: none; }
+    input[type="text"]:focus { border-color: #38bdf8; }
+    input[type="text"].invalid { border-color: #f85149; }
+    .error-banner { color: #f85149; font-size: 12.5px; font-weight: 500; }
+    .chips-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+    .chip { background: #21262d; color: #c9d1d9; border: 1px solid #30363d; border-radius: 999px; padding: 3px 10px; font-size: 11.5px; cursor: pointer; font-weight: 500; }
+    .chip:hover { border-color: #58a6ff; }
+    .chip.selected { background: rgba(56, 189, 248, 0.16); border-color: #38bdf8; color: #38bdf8; }
+    .tag-pill { display: inline-block; background: rgba(31, 111, 235, 0.15); color: #58a6ff; border: 1px solid rgba(56, 139, 253, 0.35); border-radius: 999px; padding: 1px 8px; font-size: 11px; }
+    button { display: flex; gap: 6px; flex-direction: row; align-items: center; }
+    button.primary { background: #238636; color: #fff; border: none; border-radius: 6px; padding: 8px 14px; cursor: pointer; font-weight: 600; font-size: 13px; }
+    button.secondary { background: #30363d; color: #fff; border: none; border-radius: 6px; padding: 8px 14px; cursor: pointer; font-weight: 600; font-size: 13px; }
+    button.primary,
+    button.secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; line-height: 1.2; }
+    .btn-arrow { display: inline-block; line-height: 1; transform: translateY(-3px); }
+    button.danger { background: #da3633; color: #fff; border: none; border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; font-weight: 600; }
+    ul { list-style: none; padding: 0; display: grid; gap: 8px; margin: 14px 0 0; }
+    li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; background: #0d1117; border: 1px solid #30363d; border-radius: 16px; }
+    .task-main { display: grid; gap: 4px; }
+    .task-link { color: #58a6ff; text-decoration: none; font-weight: 500; font-size: 14px; }
+    .task-link.done { text-decoration: line-through; color: #8b949e; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #21262d; color: #8b949e; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script>
+    const {
+      AbstractService,
+      BaseREServiceEnhanced,
+      ReactiveEngine,
+      h,
+      Show,
+      For,
+      domInject: inject,
+      mount,
+      createRouter,
+      useRouter,
+      RouterView,
+      Link,
+      onCleanup,
+    } = window.ReactiveEngineLib
+
+    const STORAGE_ITEMS_KEY = 're_express_todo_items_v1'
+    const STORAGE_SYNC_KEY = 're_express_todo_sync_v1'
+
+    const DEFAULT_TASKS = [
+      { id: '1', title: 'Попробовать Zero-VDOM рендеринг (/dom)', done: true, tags: ['dom', 'jsx'] },
+      { id: '2', title: 'Проверить роутинг на сигналах (/router)', done: false, tags: ['router'] },
+    ]
+
+    // 1. Изолированный сервис бизнес-логики на базе BaseREServiceEnhanced
+    class TodoService extends BaseREServiceEnhanced {
+      draft = this.engine.signal('')
+      customTagsInput = this.engine.signal('')
+      selectedDraftTags = this.engine.signal(new Set())
+      errorMsg = this.engine.signal('')
+      filterTag = this.engine.signal('ALL')
+
+      syncEnabled = this.engine.signal(
+        localStorage.getItem(STORAGE_SYNC_KEY) !== 'false'
+      )
+
+      items = this.engine.signal(this.loadInitialItems())
+
+      // Все уникальные теги из существующих задач (пересчитывается автоматически)
+      availableTags = this.engine.computed(() => {
+        const set = new Set(['dom', 'router', 'urgent'])
+        for (const item of this.items.value) {
+          for (const tag of item.tags || []) {
+            set.add(tag)
+          }
+        }
+        return Array.from(set)
+      })
+
+      searchQuery = this.engine.signal('')
+
+      filteredItems = this.engine.computed(() => {
+        const tag = this.filterTag.value
+        const q = this.searchQuery.value.trim().toLowerCase()
+        let list = this.items.value
+
+        if (tag !== 'ALL') {
+          list = list.filter((t) => (t.tags || []).includes(tag))
+        }
+        if (q) {
+          list = list.filter(
+            (t) =>
+              t.title.toLowerCase().includes(q) ||
+              (t.tags || []).some((tg) => tg.toLowerCase().includes(q))
+          )
+        }
+        return list
+      })
+
+      stats = this.engine.computed(() => {
+        const list = this.items.value
+        const doneCount = list.filter((t) => t.done).length
+        return `${doneCount} / ${list.length} готово`
+      })
+
+      // Вызывается автоматически после полной инициализации всех полей класса
+      onInit() {
+        this.engine.effect(() => {
+          const isSync = this.syncEnabled.value
+          const currentItems = this.items.value
+          localStorage.setItem(STORAGE_SYNC_KEY, String(isSync))
+          if (isSync) {
+            localStorage.setItem(STORAGE_ITEMS_KEY, JSON.stringify(currentItems))
+          }
+        })
+      }
+
+      loadInitialItems() {
+        if (localStorage.getItem(STORAGE_SYNC_KEY) === 'false') {
+          return DEFAULT_TASKS
+        }
+        try {
+          const raw = localStorage.getItem(STORAGE_ITEMS_KEY)
+          if (!raw) return DEFAULT_TASKS
+          const parsed = JSON.parse(raw)
+          return Array.isArray(parsed) ? parsed : DEFAULT_TASKS
+        } catch {
+          return DEFAULT_TASKS
+        }
+      }
+
+      onDraftInput = (val) => {
+        this.draft.value = val
+        if (this.errorMsg.value && val.trim().length > 0) {
+          this.errorMsg.value = ''
+        }
+      }
+
+      toggleDraftTag = (tag) => {
+        const next = new Set(this.selectedDraftTags.value)
+        if (next.has(tag)) next.delete(tag)
+        else next.add(tag)
+        this.selectedDraftTags.value = next
+      }
+
+      toggleSync = () => {
+        const next = !this.syncEnabled.value
+        this.syncEnabled.value = next
+        if (!next) {
+          localStorage.removeItem(STORAGE_ITEMS_KEY)
+        }
+      }
+
+      addTask = () => {
+        const text = this.draft.value.trim()
+        if (!text) {
+          this.errorMsg.value = 'Введите описание задачи перед добавлением'
+          return
+        }
+
+        // Собираем выбранные теги + новые из поля ввода (через запятую)
+        const tagSet = new Set(this.selectedDraftTags.value)
+        const extraTags = this.customTagsInput.value
+          .split(',')
+          .map((t) => t.trim().toLowerCase())
+          .filter(Boolean)
+        for (const t of extraTags) tagSet.add(t)
+
+        this.engine.batch(() => {
+          this.items.value = [
+            ...this.items.value,
+            {
+              id: String(Date.now()),
+              title: text,
+              done: false,
+              tags: Array.from(tagSet),
+            },
+          ]
+          this.draft.value = ''
+          this.customTagsInput.value = ''
+          this.selectedDraftTags.value = new Set()
+          this.errorMsg.value = ''
+        })
+      }
+
+      toggleTask = (id) => {
+        this.items.value = this.items.value.map((t) =>
+          t.id === id ? { ...t, done: !t.done } : t
+        )
+      }
+
+      removeTask = (id) => {
+        this.items.value = this.items.value.filter((t) => t.id !== id)
+      }
+
+      currentTask = this.engine.computed(() => {
+        const router = useRouter()
+        return this.items.value.find((t) => t.id === router.params.value.id)
+      })
+    }
+
+    // 2. Страница списка задач
+    const TasksPage = () => {
+      const todo = inject(TodoService)
+
+      return h(
+        'div',
+        null,
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' } },
+          h('strong', null, 'Список задач'),
+          h('span', { class: 'badge' }, todo.stats)
+        ),
+
+        // Форма создания задачи с тегами и валидацией
+        h(
+          'div',
+          { class: 'form-box' },
+          h(
+            'div',
+            { class: 'input-row' },
+            h('input', {
+              type: 'text',
+              class: () => (todo.errorMsg.value ? 'invalid' : ''),
+              placeholder: 'Описание новой задачи...',
+              value: todo.draft,
+              onInput: (e) => todo.onDraftInput(e.target.value),
+              onKeydown: (e) => { if (e.key === 'Enter') todo.addTask() },
+            }),
+            h('button', { type: 'button', class: 'primary', onClick: todo.addTask }, 'Добавить')
+          ),
+
+          // Сообщение об ошибке (появляется при пустом вводе и гаснет при печати)
+          Show({
+            when: () => Boolean(todo.errorMsg.value),
+            children: () => h('div', { class: 'error-banner' }, '⚠ ', todo.errorMsg),
+          }),
+
+          // Выбор существующих тегов + поле для новых
+          h(
+            'div',
+            { class: 'chips-row' },
+            h('span', { style: { color: '#8b949e' } }, 'Теги:'),
+            For({
+              each: todo.availableTags,
+              keyFn: (tag) => tag,
+              children: (tag) =>
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: () => `chip ${todo.selectedDraftTags.value.has(tag) ? 'selected' : ''}`,
+                    onClick: () => todo.toggleDraftTag(tag),
+                  },
+                  `#${tag}`
+                ),
+            })
+          ),
+          h('input', {
+            type: 'text',
+            placeholder: 'Новые теги через запятую (например: api, v3.1)...',
+            value: todo.customTagsInput,
+            onInput: (e) => { todo.customTagsInput.value = e.target.value },
+            onKeydown: (e) => { if (e.key === 'Enter') todo.addTask() },
+          })
+        ),
+
+        // Фильтрация с поиском
+        h(
+          'div',
+          { class: 'input-row', style: { marginTop: '14px' } },
+          h('input', {
+            type: 'text',
+            placeholder: '🔍 Поиск по названию или тегу...',
+            value: todo.searchQuery,
+            onInput: (e) => { todo.searchQuery.value = e.target.value },
+          }),
+          Show({
+            when: () => todo.searchQuery.value.length > 0,
+            children: () =>
+              h(
+                'button',
+                {
+                  type: 'button',
+                  class: 'secondary',
+                  onClick: () => { todo.searchQuery.value = '' },
+                },
+                'Очистить'
+              ),
+          })
+        ),
+
+        // Панель фильтрации списка по тегам
+        h(
+          'div',
+          { class: 'chips-row', style: { marginTop: '14px' } },
+          h('span', { style: { color: '#8b949e' } }, 'Фильтр:'),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: () => `chip ${todo.filterTag.value === 'ALL' ? 'selected' : ''}`,
+              onClick: () => { todo.filterTag.value = 'ALL' },
+            },
+            'Все'
+          ),
+          For({
+            each: todo.availableTags,
+            keyFn: (tag) => tag,
+            children: (tag) =>
+              h(
+                'button',
+                {
+                  type: 'button',
+                  class: () => `chip ${todo.filterTag.value === tag ? 'selected' : ''}`,
+                  onClick: () => { todo.filterTag.value = tag },
+                },
+                `#${tag}`
+              ),
+          })
+        ),
+
+        // Список задач
+        Show({
+          when: () => todo.filteredItems.value.length > 0,
+          fallback: h('p', { style: { color: '#8b949e', marginTop: '16px' } }, 'Нет задач по выбранному фильтру'),
+          children: () =>
+            h(
+              'ul',
+              null,
+              For({
+                each: todo.filteredItems,
+                keyFn: (item) => item.id,
+                children: (item) => {
+                  const isDone = () =>
+                    Boolean(todo.items.value.find((t) => t.id === item.id)?.done)
+
+                  return h(
+                    'li',
+                    null,
+                    h(
+                      'div',
+                      { style: { display: 'flex', alignItems: 'flex-start', gap: '10px' } },
+                      h('input', {
+                        type: 'checkbox',
+                        style: { width: '16px', height: '16px', marginTop: '3px', cursor: 'pointer' },
+                        checked: isDone,
+                        onChange: () => todo.toggleTask(item.id),
+                      }),
+                      h(
+                        'div',
+                        { class: 'task-main' },
+                        Link({
+                          to: `/task/${item.id}`,
+                          class: () => `task-link ${isDone() ? 'done' : ''}`,
+                          children: item.title,
+                        }),
+                        Show({
+                          when: () => (item.tags || []).length > 0,
+                          children: () =>
+                            h(
+                              'div',
+                              { class: 'chips-row' },
+                              (item.tags || []).map((t) => h('span', { class: 'tag-pill' }, `#${t}`))
+                            ),
+                        })
+                      )
+                    ),
+                    h(
+                      'button',
+                      {
+                        type: 'button',
+                        class: 'danger',
+                        onClick: () => todo.removeTask(item.id),
+                      },
+                      '✕'
+                    )
+                  )
+                },
+              })
+            ),
+        })
+      )
+    }
+
+    // 3. Страница деталей задачи
+    const TaskDetailsPage = () => {
+      const todo = inject(TodoService)
+      const router = useRouter()
+
+      return h(
+        'div',
+        null,
+        Show({
+          when: todo.currentTask,
+          fallback: h('p', { style: { color: '#f85149' } }, 'Задача не найдена'),
+          children: (initialTask) =>
+            h(
+              'div',
+              { style: { display: 'grid', gap: '12px' } },
+              h('div', { style: { fontSize: '12px', color: '#8b949e' } }, `ID задачи: #${initialTask.id}`),
+              h('h3', { style: { margin: '0' } }, () => todo.currentTask.value?.title ?? ''),
+              h(
+                'div',
+                { class: 'chips-row' },
+                Show({
+                  when: () => (todo.currentTask.value?.tags || []).length > 0,
+                  fallback: h('span', { style: { color: '#8b949e' } }, 'Без тегов'),
+                  children: () =>
+                    For({
+                      each: () => todo.currentTask.value?.tags || [],
+                      keyFn: (t) => t,
+                      children: (t) => h('span', { class: 'tag-pill' }, `#${t}`),
+                    }),
+                })
+              ),
+              h(
+                'div',
+                null,
+                'Статус: ',
+                h(
+                  'strong',
+                  {
+                    style: {
+                      color: () => (todo.currentTask.value?.done ? '#10b981' : '#f59e0b'),
+                    },
+                  },
+                  () => (todo.currentTask.value?.done ? 'Выполнена' : 'В работе')
+                )
+              ),
+              h(
+                'div',
+                { style: { display: 'flex', gap: '8px', marginTop: '8px' } },
+                h(
+                  'button',
+                  { type: 'button', class: 'primary', onClick: () => todo.toggleTask(initialTask.id) },
+                  () => (todo.currentTask.value?.done ? 'Вернуть в работу' : 'Отметить выполненной')
+                ),
+                h(
+                  'button',
+                  { type: 'button', class: 'secondary', onClick: () => router.back() },
+                  h('span', { class: 'btn-arrow' }, '←'),
+                  'Назад'
+                )
+              )
+            ),
+        })
+      )
+    }
+
+    // 4. Страница «О демо»
+    const AboutPage = () =>
+      h(
+        'div',
+        { style: { lineHeight: '1.6', fontSize: '14px', color: '#c9d1d9' } },
+        h('p', { style: { marginTop: '0' } }, 'Этот пример работает на одном UMD-файле без сборки и Virtual DOM.'),
+        h('p', null, 'Включает DI-сервисы, computed-теги, валидацию ввода, hash-роутинг и реактивную синхронизацию с localStorage.')
+      )
+
+    // 5. Корневой компонент с шапкой и переключателем localStorage
+    const App = () => {
+      const todo = inject(TodoService)
+
+      return h(
+        'div',
+        { class: 'card' },
+        h(
+          'nav',
+          null,
+          h(
+            'div',
+            { class: 'nav-links' },
+            Link({ to: '/', exact: true, class: 'nav-link', children: 'Задачи' }),
+            Link({ to: '/about', class: 'nav-link', children: 'О движке' })
+          ),
+          h(
+            'label',
+            { class: 'sync-toggle', title: 'Сохранять задачи в localStorage браузера' },
+            h('input', {
+              type: 'checkbox',
+              checked: todo.syncEnabled,
+              onChange: todo.toggleSync,
+            }),
+            h('span', null, () => (todo.syncEnabled.value ? '💾 LocalStorage: ВКЛ' : '💾 LocalStorage: ВЫКЛ'))
+          )
+        ),
+        RouterView({
+          fallback: h('p', null, 'Страница не найдена (404)'),
+        })
+      )
+    }
+
+    const engine = new ReactiveEngine()
+    createRouter({
+      engine,
+      mode: 'hash',
+      routes: [
+        { path: '/', component: TasksPage },
+        { path: '/task/:id', component: TaskDetailsPage },
+        { path: '/about', component: AboutPage },
+      ],
+    })
+
+    mount(document.getElementById('app'), App, engine)
+  </script>
+</body>
+</html>
+```
+
+Вариант с `AbstractService`:
+```js
+// 1. Изолированный сервис бизнес-логики на базе AbstractService
+class TodoService extends AbstractService {
+  constructor(engine) {
+    super(engine)
+
+    this.draft = this.engine.signal('')
+    this.customTagsInput = this.engine.signal('')
+    this.selectedDraftTags = this.engine.signal(new Set())
+    this.errorMsg = this.engine.signal('')
+    this.filterTag = this.engine.signal('ALL')
+    this.searchQuery = this.engine.signal('')
+
+    this.syncEnabled = this.engine.signal(
+      localStorage.getItem(STORAGE_SYNC_KEY) !== 'false'
+    )
+
+    this.items = this.engine.signal(this.loadInitialItems())
+
+    // Все уникальные теги из существующих задач (пересчитывается автоматически)
+    this.availableTags = this.engine.computed(() => {
+      const set = new Set(['dom', 'router', 'urgent'])
+      for (const item of this.items.value) {
+        for (const tag of item.tags || []) {
+          set.add(tag)
+        }
+      }
+      return Array.from(set)
+    })
+
+    // Отфильтрованный список по тегу и поисковому запросу
+    this.filteredItems = this.engine.computed(() => {
+      const tag = this.filterTag.value
+      const q = this.searchQuery.value.trim().toLowerCase()
+      let list = this.items.value
+
+      if (tag !== 'ALL') {
+        list = list.filter((t) => (t.tags || []).includes(tag))
+      }
+      if (q) {
+        list = list.filter(
+          (t) =>
+            t.title.toLowerCase().includes(q) ||
+            (t.tags || []).some((tg) => tg.toLowerCase().includes(q))
+        )
+      }
+      return list
+    })
+
+    // Активная задача для страницы деталей (#/task/:id)
+    this.currentTask = this.engine.computed(() => {
+      const router = useRouter()
+      return this.items.value.find((t) => t.id === router.params.value.id)
+    })
+
+    this.stats = this.engine.computed(() => {
+      const list = this.items.value
+      const doneCount = list.filter((t) => t.done).length
+      return `${doneCount} / ${list.length} готово`
+    })
+
+    // Реактивная синхронизация с localStorage при включённой настройке
+    this.engine.effect(() => {
+      const isSync = this.syncEnabled.value
+      const currentItems = this.items.value
+      localStorage.setItem(STORAGE_SYNC_KEY, String(isSync))
+      if (isSync) {
+        localStorage.setItem(STORAGE_ITEMS_KEY, JSON.stringify(currentItems))
+      }
+    })
+  }
+
+  loadInitialItems() {
+    if (localStorage.getItem(STORAGE_SYNC_KEY) === 'false') {
+      return DEFAULT_TASKS
+    }
+    try {
+      const raw = localStorage.getItem(STORAGE_ITEMS_KEY)
+      if (!raw) return DEFAULT_TASKS
+      const parsed = JSON.parse(raw)
+      return Array.isArray(parsed) ? parsed : DEFAULT_TASKS
+    } catch {
+      return DEFAULT_TASKS
+    }
+  }
+
+  onDraftInput = (val) => {
+    this.draft.value = val
+    if (this.errorMsg.value && val.trim().length > 0) {
+      this.errorMsg.value = ''
+    }
+  }
+
+  toggleDraftTag = (tag) => {
+    const next = new Set(this.selectedDraftTags.value)
+    if (next.has(tag)) next.delete(tag)
+    else next.add(tag)
+    this.selectedDraftTags.value = next
+  }
+
+  toggleSync = () => {
+    const next = !this.syncEnabled.value
+    this.syncEnabled.value = next
+    if (!next) {
+      localStorage.removeItem(STORAGE_ITEMS_KEY)
+    }
+  }
+
+  addTask = () => {
+    const text = this.draft.value.trim()
+    if (!text) {
+      this.errorMsg.value = 'Введите описание задачи перед добавлением'
+      return
+    }
+
+    // Собираем выбранные теги + новые из поля ввода (через запятую)
+    const tagSet = new Set(this.selectedDraftTags.value)
+    const extraTags = this.customTagsInput.value
+      .split(',')
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean)
+    for (const t of extraTags) tagSet.add(t)
+
+    this.engine.batch(() => {
+      this.items.value = [
+        ...this.items.value,
+        {
+          id: String(Date.now()),
+          title: text,
+          done: false,
+          tags: Array.from(tagSet),
+        },
+      ]
+      this.draft.value = ''
+      this.customTagsInput.value = ''
+      this.selectedDraftTags.value = new Set()
+      this.errorMsg.value = ''
+    })
+  }
+
+  toggleTask = (id) => {
+    this.items.value = this.items.value.map((t) =>
+      t.id === id ? { ...t, done: !t.done } : t
+    )
+  }
+
+  removeTask = (id) => {
+    this.items.value = this.items.value.filter((t) => t.id !== id)
+  }
+}
+```
+
+В 2013 году React совершил тихую революцию, подарив нам декларативный JSX и компонентную модель. Но за простоту ментальной модели «UI как функция от состояния» пришлось заплатить архитектурную цену: при каждом чихе приложения функция компонента запускается заново, строит в памяти слепок виртуального дерева (Virtual DOM), сравнивает его с прошлым слепком и лишь потом добирается до живого браузерного DOM. Позже мы научились обкладывать этот конвейер «мешками с песком» — `React.memo`, `useMemo`, `useCallback` — чтобы спасти интерфейс от лишних перерисовок.
+
+Работа с `@pravosleva/reactive-engine/dom` вызывает странное и приятное чувство дежавю: будто мы заглянули в параллельную вселенную, где ранний React с самого первого дня строился на сигналах. Здесь остался тот же лаконичный синтаксис — функции-компоненты, привычный JSX или `h()`, роутинг и композиция, но исчезла сама идея **«перерисовать компонент».** Компонент здесь работает как чертёжник: он один раз собирает конструкцию и протягивает тонкие реактивные нити напрямую от сигналов к конкретным буквам, атрибутам и стилям в браузере. Когда данные меняются, чертёжник не сносит стену ради переклейки обоев — сигнал просто дёргает за нужную нить, и обновляется ровно один узел DOM.
