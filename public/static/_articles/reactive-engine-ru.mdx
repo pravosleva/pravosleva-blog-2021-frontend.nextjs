@@ -123,7 +123,7 @@ NPM-пакет `@pravosleva/reactive-engine` решает именно эту з
 ### Бенчмарки производительности
 
 - **Тесты на семантику графа** 👉 [reactive-framework-test-suite](https://github.com/johnsoncodehk/reactive-framework-test-suite);
-- **[Синтетические графы с тривиальной нагрузкой** 👉 Воспроизводимый бенчмарк [js-reactivity-benchmark](https://github.com/transitive-bullshit/js-reactivity-benchmark);
+- **Синтетические графы с тривиальной нагрузкой** 👉 Воспроизводимый бенчмарк [js-reactivity-benchmark](https://github.com/transitive-bullshit/js-reactivity-benchmark);
 - **[Графы с тяжёлыми вычислениями и пересозданием структур](https://habr.com/ru/articles/1110844/)** 👉 Воспроизводимый бенчмарк [mol-collider-benchmark](https://github.com/pravosleva/mol-collider-benchmark);
 - **[Замеры потребления памяти](https://habr.com/ru/articles/1111820/)** (статический вес одного узла в байтах, скорость инициализации и нагрузка на сборщик мусора V8 за 50 000 тиков) 👉 Воспроизводимый бенчмарк [reactive-memory-benchmark](https://github.com/pravosleva/reactive-memory-benchmark);
 - **[Замеры покадровой латентности и скорости создания классического 9-узлового ромбовидного графа](https://habr.com/ru/articles/1114134/)** 👉 Воспроизводимый бенчмарк [reactive-diamond-benchmark](https://github.com/pravosleva/reactive-diamond-benchmark) по мотивам знаменитого теста **[bench_computed.ts](https://github.com/reatom/reatom/blob/v1001/packages/core/bench/bench_computed.ts)** из репозитория Reatom
@@ -290,15 +290,9 @@ export const Example100 = () => {
 
 Чуть более подробно описано **[в документации](https://pravosleva.pro/reactive-engine/react/hooks/useReactiveValue.html)**.
 
-### Еще примеры с React
-- [Пример 002: Аудиоплеер](https://github.com/garage-13/reactive-engine/tree/main/examples/002-signal-audioplayer)
-- [Пример 109: Демонстрация батчинга](https://github.com/garage-13/reactive-engine/tree/main/examples/109-computed-batching)
-- [Пример 112: Работа с `<canvas>` для отображения потребляемых ресурсов](https://github.com/garage-13/reactive-engine/tree/main/examples/112-reactive-canvas)
-- [Пример 113: Реактивная форма с самописной Стейт-машиной](https://github.com/garage-13/reactive-engine/tree/main/examples%2F113-reactive-form-2)
-- [Пример 201: Сигналы и цепочка зависимых запросов](https://github.com/garage-13/reactive-engine/tree/main/examples/201-multi-resource)
-- [Пример 207: ГдеБенз сервис + **LeafLet**](https://github.com/garage-13/reactive-engine/tree/main/examples/207-resource-gdebenz-leaflet-clusters)
-- [Пример 209: ГдеБенз сервис + **GoogleMaps**](https://github.com/garage-13/reactive-engine/tree/main/examples/209-resource-gdebenz-googlemaps)
-- [Пример 210: ГдеБенз сервис + **MapBox**](https://github.com/garage-13/reactive-engine/tree/main/examples/210-resource-gdebenz-mapbox)
+### Еще примеры
+
+https://pravosleva.pro/reactive-engine/guides/state-management-patterns/
 
 > [!success] Таким образом, библиотека предоставляет полный цикл управления потоком данных в React 18+
 >
@@ -311,31 +305,6 @@ export const Example100 = () => {
 ### Умная автоочистка вычислений (Zero-Config Garbage Collection)
 
 Движок под капотом использует современное JavaScript API — **[FinalizationRegistry](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/FinalizationRegistry)**. Как только React удаляет компонент или меняет зависимости в `useMemo`, старая ссылка на вычисление уничтожается, а ядро автоматически удаляет брошенные реактивные эффекты и очищает внутренний кэш.
-
-#### Демонстрация безопасного инлайн-вычисления без утечек памяти
-```tsx
-import React, { useMemo } from 'react'
-import { useReactiveValue } from '@pravosleva/reactive-engine/react'
-import { engine, globalProductsSignal } from '~/store'
-
-export const FilteredCatalog = ({ category }: { category: string }) => {
-  // Вы можете безбоязненно использовать стандартный useMemo.
-  // При смене категории старая ссылка сотрется, а движок сам зачистит allEffects ядра!
-  const dynamicComputed = useMemo(() => {
-    return engine.computed(() =>
-      globalProductsSignal.value.filter(p => p.category === category)
-    );
-  }, [category]);
-
-  const filteredList = useReactiveValue(dynamicComputed);
-
-  return (
-    <ul>
-      {filteredList.map(p => <li key={p.id}>{p.name}</li>)}
-    </ul>
-  )
-}
-```
 
 ### Еще пример из доки: Асинхронные ресурсы с зависимостями от нескольких сигналов
 
@@ -410,7 +379,7 @@ const searchSignal = engine.signal('', 'search')
 export const cachedSearchResource = engine.resource(
   withCache(
     async (query, abortSignal) => {
-      const res = await fetch(`https://example.com{query}`, { signal: abortSignal })
+      const res = await fetch(`https://api.example.com/${query}`, { signal: abortSignal })
       return res.json()
     },
     { ttl: 30 * 1000 } // Кэш будет валиден 30 секунд для каждого уникального query
@@ -459,16 +428,6 @@ const engine = new ReactiveEngine({
   logger: {
     // Включаем логгер:
     isEnabled: true,
-    // Добавляем вывод таймингов по желанию:
-    traceTime: true,
-    // Можно фильтровать только нужные логи:
-    filter: /^example-.*:signal:.*/,
-    // -- NOTE: И еще пару бонусов! При желании можно:
-    // Дать название движку - это основная метка для маркировки транзакций (инстансов ядра в приложении может быть больше одного):
-    instanceName: undefined,
-    //  Посмотреть внутренние сигналы ядра (для особо интересующихся):
-    isCoreOptimizationDebugEnabled: false,
-    // -- 
   }
 })
 ```
