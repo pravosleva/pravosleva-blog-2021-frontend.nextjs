@@ -93,20 +93,26 @@ export const useBaseStyles = makeStyles((theme) => ({
   },
 
   customizableListingWrapper: {
-    // paddingTop: 0,
     '& ul': {
-      // border: '1px solid red',
-      // listStyleImage: 'url(/static/svg/yellow-dot.svg)',
-      listStyle: 'outside',
-      listStyleType: "'✪'", // 'disc',
-      '& > li::marker': {
-        // transform: 'translateY(-2px)',
-        // color: '#4183c4',
-        // content: '✪',
+      listStylePosition: 'outside',
+      listStyleType: "'✪'",
+      // paddingLeft: '24px', // Обязательно, чтобы маркеры outside не уходили за край
+      '& ul': {
+        // Если для 2-го и 3-го уровней нужны другие маркеры, раскомментируйте:
+        listStyleType: "'●'", 
+        marginTop: '8px',
       },
     },
 
-    '& ul, ol': {
+    '& ol': {
+      listStylePosition: 'outside',
+      // paddingLeft: '24px',
+      '& ol': {
+        marginTop: '8px',
+      },
+    },
+
+    '& ul, & ol': {
       '& > li': {
         marginBottom: '8px',
         paddingLeft: '8px',

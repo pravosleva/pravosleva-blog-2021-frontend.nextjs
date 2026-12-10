@@ -114,7 +114,8 @@ export const useStyles = makeStyles((_theme) => ({
     quotes: `"${getIconByType(EType.success)}" "”" "${getIconByType(EType.success)}" "’"`,
     borderLeft: '16px solid rgba(255,255,255,0.35)',
     // background: 'rgba(120,192,168,1)',
-    background: 'linear-gradient(180deg, #00b273 15%, #009e82 90%)',
+    // background: 'linear-gradient(180deg, #00b273 15%, #009e82 90%)',
+    background: 'linear-gradient(180deg, #174B32 0%, #439B6C 100%)',
     color: '#FFF',
     '&::before': {
       content: 'open-quote',
@@ -128,7 +129,8 @@ export const useStyles = makeStyles((_theme) => ({
     quotes: `"${getIconByType(EType.warning)}" "”" "${getIconByType(EType.warning)}" "’"`,
     borderLeft: '16px solid rgba(255,255,255,0.35)',
     // background: 'rgba(255,142,83,1)',
-    background: 'linear-gradient(180deg, #ff6c52 15%, #FD8C69 90%)',
+    // background: 'linear-gradient(180deg, #ff6c52 15%, #FD8C69 90%)',
+    background: 'linear-gradient(180deg, #583714 0%, #A68F31 100%)',
     color: '#FFF',
     '&::before': {
       content: 'open-quote',
@@ -142,7 +144,8 @@ export const useStyles = makeStyles((_theme) => ({
     quotes: `"${getIconByType(EType.danger)}" "”" "${getIconByType(EType.danger)}" "’"`,
     borderLeft: '16px solid rgba(255,255,255,0.35)',
     // background: 'rgba(244,67,44,1)',
-    background: 'linear-gradient(180deg, #d63435 15%, #fd5951 90%)',
+    // background: 'linear-gradient(180deg, #d63435 15%, #fd5951 90%)',
+    background: 'linear-gradient(180deg, #5B1A1D 0%, #B54347 100%)',
     color: '#FFF',
     '&::before': {
       content: 'open-quote',
@@ -157,7 +160,8 @@ export const useStyles = makeStyles((_theme) => ({
     borderLeft: '16px solid rgba(255,255,255,0.35)',
     // borderLeft: '16px solid #3FAEFD',
     // background: 'rgba(56,130,196,1)',
-    background: 'linear-gradient(180deg, #0095fa 15%, #00b7ff 90%)',
+    // background: 'linear-gradient(180deg, #0095fa 15%, #00b7ff 90%)',
+    background: 'linear-gradient(180deg, #173A5C 0%, #3B7FB8 100%)',
     color: '#FFF',
     '&::before': {
       content: 'open-quote',
@@ -170,8 +174,9 @@ export const useStyles = makeStyles((_theme) => ({
   likeBlockuote_default: {
     quotes: `"${getIconByType(EType.default)}" "”" "${getIconByType(EType.default)}" "’"`,
     borderLeft: '16px solid rgba(255,255,255,0.4)',
-    background: 'rgba(222,222,222,1)',
-    color: '#000',
+    // background: 'rgba(222,222,222,1)',
+    background: 'linear-gradient(180deg, #2D3239 0%, #68717D 100%)',
+    color: '#FFF',
     '&::before': {
       content: 'open-quote',
       // textShadow: '3px 3px rgba(222,222,222,0.4)',

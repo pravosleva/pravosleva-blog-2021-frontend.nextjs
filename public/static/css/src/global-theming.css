@@ -374,3 +374,10 @@ body main.dark .themed-btn-2026:hover {}
 body main.dark .themed-btn-2026:focus {}
 
 /* -- */
+
+body main.light div.article-body .article-alert ul li::marker,
+body main.gray div.article-body .article-alert ul li::marker,
+body main.hard-gray div.article-body .article-alert ul li::marker,
+body main.dark div.article-body .article-alert ul li::marker {
+  color: #fff;
+}

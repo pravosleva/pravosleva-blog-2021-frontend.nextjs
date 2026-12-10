@@ -7,7 +7,7 @@ bg_size: { w: 1344, h: 768 }
 bg_type: 'image/webp'
 
 createdAt: "2026-07-10T13:08:07.182Z"
-updatedAt: "2026-08-31T12:27:33.630Z"
+updatedAt: "2026-12-10T10:54:00.001Z"
 priority: 0.8
 
 author: "Den Pol"
@@ -110,23 +110,6 @@ actionsJson='[
 
 NPM-пакет `@pravosleva/reactive-engine` решает именно эту задачу, предоставляя разработчикам специализированный движок (синглтон-экземпляр `ReactiveEngine`) для управления реактивными состояниями и автоматического вычисления зависимостей на чистом JavaScript.
 
-<ControlsBox
-  controlsJson='[
-    {
-      "title": "START_NEW_TAB",
-      "label": "Reactive Engine: Результаты тестов на корректность графа",
-      "type": "link",
-      "link": "https://github.com/johnsoncodehk/reactive-framework-test-suite"
-    },
-    {
-      "title": "END_NEW_TAB",
-      "label": "Обзор v3.0.0",
-      "type": "link",
-      "link": "/p/reactive-engine-news-3.0.0"
-    }
-  ]'
-/>
-
 ## Основная идея инструмента
 
 Архитектура `@pravosleva/reactive-engine` базируется на концепции направленного графа вычислений. Вместо того чтобы вручную вызывать функции обновления при каждом изменении переменной, вы описываете связи между данными один раз. **Движок сам берет на себя задачу по цепочке обновить все зависимые узлы**.
@@ -139,15 +122,26 @@ NPM-пакет `@pravosleva/reactive-engine` решает именно эту з
 
 ### Бенчмарки производительности
 
-![ReactiveEngine@3.0.0-alpha.6](/static/img/blog/latest-benchmark_reactiveEngine@3.0.0-alpha.6.png)
+- **Тесты на семантику графа** 👉 [reactive-framework-test-suite](https://github.com/johnsoncodehk/reactive-framework-test-suite);
+- **[Синтетические графы с тривиальной нагрузкой** 👉 Воспроизводимый бенчмарк [js-reactivity-benchmark](https://github.com/transitive-bullshit/js-reactivity-benchmark);
+- **[Графы с тяжёлыми вычислениями и пересозданием структур](https://habr.com/ru/articles/1110844/)** 👉 Воспроизводимый бенчмарк [mol-collider-benchmark](https://github.com/pravosleva/mol-collider-benchmark);
+- **[Замеры потребления памяти](https://habr.com/ru/articles/1111820/)** (статический вес одного узла в байтах, скорость инициализации и нагрузка на сборщик мусора V8 за 50 000 тиков) 👉 Воспроизводимый бенчмарк [reactive-memory-benchmark](https://github.com/pravosleva/reactive-memory-benchmark);
+- **[Замеры покадровой латентности и скорости создания классического 9-узлового ромбовидного графа](https://habr.com/ru/articles/1114134/)** 👉 Воспроизводимый бенчмарк [reactive-diamond-benchmark](https://github.com/pravosleva/reactive-diamond-benchmark) по мотивам знаменитого теста **[bench_computed.ts](https://github.com/reatom/reatom/blob/v1001/packages/core/bench/bench_computed.ts)** из репозитория Reatom
+- **[Матрица рекомендаций](https://github.com/pravosleva/reactive-matrix-advisor)** переводит замеры на стендах в понятные баллы под конкретные задачи фронтенда;
 
 <ControlsBox
   controlsJson='[
     {
-      "title": "NEXT",
-      "label": "Бенчмарки с v3.0.0-alpha.6",
+      "title": "START_NEW_TAB",
+      "label": "🇷🇺 Пульс реактивности в JS (Скоро откроется)",
       "type": "link",
-      "link": "/p/reactive-engine-news-3.0.0-alpha.6-js-reactivity-benchmark"
+      "link": "https://github.com/pravosleva/state-of-reactivity"
+    },
+    {
+      "title": "END_NEW_TAB",
+      "label": "🇬🇧 Pulse of JS Reactivity (Coming soon)",
+      "type": "link",
+      "link": "https://github.com/pravosleva/state-of-reactivity/blob/master/README.en.md"
     }
   ]'
 />
@@ -185,7 +179,7 @@ controlsJson='[
 * **Удобный DX:** готовые декораторы для описания моделей и сервисов без лишнего шаблонного кода.
 * **Отладка и интеграция:** транзакционный логгер и готовые адаптеры для React, Vue и Angular.
 
-По функциональности ядра пакет ничем не уступает классическим менеджерам состояния, оставаясь при этом компактным (**7.31 КБ в Gzip**) и сверхбыстрым. Единственный компромисс — отсутствие вокруг ядра «комбайна» из десятков официальных плагинов для форм, роутинга или синхронизации вкладок, что для большинства небольших и средних проектов является скорее плюсом, чем ограничением.
+По функциональности ядра пакет ничем не уступает классическим менеджерам состояния, оставаясь при этом компактным (**~7.3 КБ в Gzip**) и сверхбыстрым. Более того, начиная с версии **v3.1.1**, вокруг ядра появились собственные опциональные подмодули без Virtual DOM — декларативный JSX-рендерер `@pravosleva/reactive-engine/dom` (**~2.2 КБ Gzip**) и клиентский роутер на сигналах `@pravosleva/reactive-engine/router` (**~1.4 КБ Gzip**). Благодаря tree-shaking они не попадают в сборку, если вы используете библиотеку только в связке с React, Vue или Angular.
 
 ## Пример использования на чистом JS
 **На чистом JS** вместо того чтобы вручную вызывать функции обновления при каждом изменении переменной, вы описываете связи между данными один раз через свойство `.value`. Движок сам берет на себя задачу по цепочке обновить все зависимые узлы.
@@ -228,87 +222,22 @@ quantity.value++
 
 ### Для новичков: Интерактивный пример для быстрого старта (Pure JS + CDN)
 
-Для использования реактивного ядра не обязательно разворачивать тяжелую инфраструктуру Node.js, Vite или Webpack. Новички могут подключить монолитную UMD-сборку библиотеки напрямую через обычный тег `<script>` и сразу использовать весь потенциал декларативного потока данных:
+> [!info] **⚡️ Эксперимент v3.1.1: декларативный рендеринг и роутинг прямо в UMD**
+>
+> Начиная с **v3.1.1**, в UMD-сборку также включены Zero-VDOM рендерер (`h`, `Show`, `For`, `mount`) и клиентский роутер (`createRouter`, `Link`, `RouterView`). Теперь даже в [одном HTML-файле](https://gist.github.com/pravosleva/09b667e2c66dc9c9ec8d9dd2b9331239) без сборщика не нужно вручную искать элементы через `getElementById` и обновлять `innerText` — сигналы привязываются напрямую к узлам DOM:
+> * **[Полноценный пример](https://github.com/pravosleva/reactive-todo-app-example) SPA на Vite + TypeScript (14.69 kB Gzip)**
+> * **[Живое демо на GitHub Pages](https://pravosleva.github.io/reactive-todo-app-example/)**
 
-```html
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-  <meta charset="UTF-8" />
-  <title>Reactive Engine Express Start</title>
-  
-  <!-- NOTE: Подключаем монолитную UMD-сборку ядра с продакшена -->
-  <script src="http://pravosleva.pro/reactive-engine/build/reactive-engine.umd.js"></script>
-</head>
-<body style="background: #0e0e13; color: #fff; font-family: monospace; padding: 40px;">
-
-  <div style="max-width: 500px; margin: 0 auto; background: #14141b; padding: 24px; border-radius: 8px; border: 1px solid #222;">
-    <h2 style="color: #00b4d8; margin-top: 0;">⚡ Тест-драйв реактивного графа</h2>
-    
-    <!-- Экранные маркеры вывода пикселей -->
-    <div style="font-size: 16px; margin-bottom: 20px; line-height: 1.6;">
-      <div>Базовое значение: <span id="raw-view" style="color: #e6c229; font-weight: bold;">0</span></div>
-      <div>Удвоенное (Computed): <span id="doubled-view" style="color: #42b883; font-weight: bold;">0</span></div>
-    </div>
-
-    <!-- Кнопки управления экшенами -->
-    <div style="display: flex; gap: 10px;">
-      <button id="inc-btn" style="background: #7952b3; color: #fff; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: bold; font-family: inherit;">
-        ➕ Увеличить (+1)
-      </button>
-      <button id="reset-btn" style="background: #2b2b36; color: #aaa; border: 1px solid #333; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-family: inherit;">
-        🔄 Сбросить
-      </button>
-    </div>
-  </div>
-
-  <script>
-    // 1. Извлекаем глобальный класс ReactiveEngine из пространства имен window.ReactiveEngineLib
-    const { ReactiveEngine } = window.ReactiveEngineLib;
-
-    // 2. Инициализируем инстанс движка с включенным дев-логгером транзакций
-    const engine = new ReactiveEngine({
-      logger: {
-        isEnabled: true,
-        instanceName: 'html-pure-js',
-      }
-    });
-
-    // 3. Создаем атомарный сырой источник данных (Signal)
-    const counter = engine.signal(0, 'pure-js:signal:counter');
-
-    // 4. Создаем зависимое ленивое вычисляемое свойство (Computed)
-    // Оно автоматически пересчитается ТОЛЬКО при реальной мутации counter.value!
-    const doubled = engine.computed(() => {
-      return counter.value * 2;
-    }, 'pure-js:computed:doubled');
-
-    // Находим DOM-элементы интерфейса
-    const rawView = document.getElementById('raw-view');
-    const doubledView = document.getElementById('doubled-view');
-    const incBtn = document.getElementById('inc-btn');
-    const resetBtn = document.getElementById('reset-btn');
-
-    // 5. Заводим реактивную реакцию (Effect) для синхронизации состояния с DOM
-    // Холодный старт соберет зависимости, а при боевых кликах эффект обновит строго нужные текстовые ноды
-    engine.effect(() => {
-      rawView.innerText = counter.value;
-      doubledView.innerText = doubled.value;
-    }, 'pure-js:effect:dom-sync');
-
-    // 6. Навешиваем стандартные браузерные слушатели событий и мутируем стейт
-    incBtn.addEventListener('click', () => {
-      counter.value += 1; // Запустит батчинг MICROTASK TRANSACTION в консоли DevTools!
-    });
-
-    resetBtn.addEventListener('click', () => {
-      counter.value = 0;
-    });
-  </script>
-
-</body>
-</html>
-```
+<ControlsBox
+  controlsJson='[
+    {
+      "title": "NEXT",
+      "label": "Обзор v3.1.1-alpha.7 🚀",
+      "type": "link",
+      "link": "/p/reactive-engine-news-3.1.1-alpha.7"
+    }
+  ]'
+/>
 
 ## Пример использования в React (CSR)
 
@@ -371,13 +300,13 @@ export const Example100 = () => {
 - [Пример 209: ГдеБенз сервис + **GoogleMaps**](https://github.com/garage-13/reactive-engine/tree/main/examples/209-resource-gdebenz-googlemaps)
 - [Пример 210: ГдеБенз сервис + **MapBox**](https://github.com/garage-13/reactive-engine/tree/main/examples/210-resource-gdebenz-mapbox)
 
-<Alert type="success" text="Таким образом, библиотека предоставляет полный цикл управления потоком данных в React 18+
-&nbsp;
-**State (Signal) 👉 Derivatives (Computed) 👉 UI (useReactiveValue) 👉 Reactions (useReactiveSubscription)**
-&nbsp;
-С появлением React 18 встроенный метод `useSyncExternalStore` стал официальным стандартом для подписки на внешние реактивные источники данных. Именно благодаря ему хук `useReactiveValue` синхронизируется с циклом рендеринга React без разрывов (тиринга) и хаотичных перерисовок.
-&nbsp;
-Для Vue 3.2+ и Angular 16+ концепция сохраняется на 100%, но там используются другие нативные термины слоев отображения, так как эти фреймворки из коробки имеют собственные встроенные Push/Pull-механизмы." />
+> [!success] Таким образом, библиотека предоставляет полный цикл управления потоком данных в React 18+
+>
+> **State (Signal) 👉 Derivatives (Computed) 👉 UI (useReactiveValue) 👉 Reactions (useReactiveSubscription)**
+>
+> С появлением React 18 встроенный метод `useSyncExternalStore` стал официальным стандартом для подписки на внешние реактивные источники данных. Именно благодаря ему хук `useReactiveValue` синхронизируется с циклом рендеринга React без разрывов (тиринга) и хаотичных перерисовок.
+>
+> Для Vue 3.2+ и Angular 16+ концепция сохраняется на 100%, но там используются другие нативные термины слоев отображения, так как эти фреймворки из коробки имеют собственные встроенные Push/Pull-механизмы.
 
 ### Умная автоочистка вычислений (Zero-Config Garbage Collection)
 
@@ -594,9 +523,9 @@ React остается только мгновенно отобразить эт
 
 Класс `ReactiveEngine` из подпакета `/vue` расширяет базовое ядро и преобразует сигналы движка в стандартные Vue `ShallowRef` объекты с автоматическим управлением жизненным циклом подписок, полностью защищая приложение от утечек памяти как в UI-компонентах, так и в независимых областях видимости эффектов (`EffectScope`).
 
-<Alert type="success" text="Библиотека предоставляет полный цикл управления потоком данных для Vue 3.2+
-&nbsp;
-**State (Signal) 👉 Derivatives (Computed) 👉 UI (vueEngine.use / shallowRef) 👉 Reactions (watch / watchEffect)**" />
+> [!success] Библиотека предоставляет полный цикл управления потоком данных для Vue 3.2+
+>
+> **State (Signal) 👉 Derivatives (Computed) 👉 UI (vueEngine.use / shallowRef) 👉 Reactions (watch / watchEffect)**
 
 ### Особенности рантайма и автоматическая очистка
 
@@ -689,9 +618,9 @@ text="Библиотека от Google, которая создаёт невид
 Переход на нативные Сигналы (Signals) в Angular 16+ позволяет фреймворку точечно обновлять конкретный инпут в обход **Zone.js**, выводя производительность на один уровень с реактивным движком **ReactiveEngine**!"
 />
 
-<Alert type="success" text="Библиотека предоставляет полный цикл управления потоком данных для Angular 16+
-&nbsp;
-**State (Signal) 👉 Derivatives (Computed) 👉 UI (ngEngine.use / Signal) 👉 Reactions (effect)**" />
+> [!success] Библиотека предоставляет полный цикл управления потоком данных для Angular 16+
+>
+> **State (Signal) 👉 Derivatives (Computed) 👉 UI (ngEngine.use / Signal) 👉 Reactions (effect)**
 
 ## Резюме
 
@@ -704,6 +633,7 @@ text="Библиотека от Google, которая создаёт невид
 | **React 18+** | `signal` / `reactive` | `computed` | `useReactiveValue` | `useReactiveSubscription` |
 | **Vue 3.2+** | `signal` | `computed` | `vueEngine.use` (`shallowRef`) | `watch` / `watchEffect` |
 | **Angular 16+** | `signal` | `computed` | `ngEngine.use` (`Signal`) | `effect` |
+| **⚡️ Zero-VDOM JSX (`/dom`)** | `signal` / `reactive` | `computed` | Прямые привязки в `JSX` / `h()` | Встроенные `bindEffect` / `onCleanup` |
 
 Этот сквозной анализ наглядно подчеркивает мощь кроссплатформенной архитектуры движка `ReactiveEngine` 👉 **бизнес-логика остается абсолютно неизменной и переносимой, меняются только пассивные адаптеры для UI-слоя.**
 
@@ -711,6 +641,7 @@ text="Библиотека от Google, которая создаёт невид
 * **React 18+**: Поток данных замыкается через нативный `useSyncExternalStore` (внутри `useReactiveValue`), гарантируя отсутствие разрывов (тиринга) экрана. Побочные эффекты UI изолируются через `useReactiveSubscription` без лишних рендеров компонента.
 * **Vue 3.2+**: Сигналы ядра бесшовно конвертируются в нативные `shallowRef`. Слой реакций полностью отдается нативному реактивному рантайму Vue (`watch`), исключая оверхед на кастомные хуки.
 * **Angular 16+**: Адаптер осуществляет прямую мостовую синхронизацию с нативными `Signals` Angular, позволяя точечно обновлять шаблоны (`{{ counter() }}`) в обход *Zone.js*.
+* **⚡️ Zero-VDOM JSX (`/dom` + `/router`)**: Собственный рендерер без Virtual DOM (`~2.2 kB` Gzip) и роутер на сигналах (`~1.4 kB` Gzip). Компоненты вызываются один раз при монтировании, а сигналы точечно обновляют текстовые узлы и атрибуты DOM, экономя до **38.8% оперативной памяти** по сравнению с React 19 в реальных приложениях.
 
 Пакет `@pravosleva/reactive-engine` - это отличный выбор для разработчиков, которым нужен полный контроль над реактивностью без необходимости тащить за собой тяжеловесные экосистемы вроде MobX или RxJS. Он **позволяет структурировать хаотичные потоки данных в понятный, легко тестируемый и высокопроизводительный вычислительный граф**.
 

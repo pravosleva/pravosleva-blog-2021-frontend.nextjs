@@ -123,14 +123,14 @@
 }
 .description-markdown ul {
   /* margin: 16px 8px 16px 16px; */
-  list-style-type: none;
+  /* list-style-type: none; */
 }
 .description-markdown ol li::marker {
   font-weight: bold;
 }
 .description-markdown ul ul {
   margin: 8px 0 8px 16px;
-  list-style-type: none;
+  /* list-style-type: none; */
 }
 .description-markdown ul input[type='checkbox'] {
   margin-right: 8px;
