@@ -200,11 +200,10 @@ class Singleton {
 
     const targetAuditJobs = targetAudits[targetAuditIndex].jobs
     const tsCreate = new Date().getTime()
-    const newAuditJobs = [...targetAuditJobs, {
+    const newJob = {
       id: getRandomString(5),
       status: EJobStatus.IN_PROGRESS,
       name,
-      // description?: string;
       subjobs: subjobs.map((sj) => {
         const sjId = getRandomString(5)
         return {
@@ -217,7 +216,12 @@ class Singleton {
       }) || [],
       tsCreate,
       tsUpdate: tsCreate,
-    }]
+    }
+
+    // Добавляем в начало и гарантируем сортировку по дате создания (свежие сверху)
+    const newAuditJobs = [newJob, ...targetAuditJobs].sort(
+      (a, b) => (b.tsCreate || 0) - (a.tsCreate || 0)
+    )
 
     targetAudits[targetAuditIndex].jobs = newAuditJobs
     targetAudits[targetAuditIndex].tsUpdate = tsCreate
@@ -225,6 +229,7 @@ class Singleton {
     this._state.set(room, targetAudits)
     return Promise.resolve({ isOk: true, message: `New audits len= ${newAuditJobs.length}`, audits: targetAudits })
   }
+
   public toggleJobDone({ room, auditId, jobId }: { room: number; auditId: string; jobId: string; }): Promise<{ isOk: boolean; message?: string; audits: TAudit[] }> {
     const targetAudits = this._state.get(room)
     if (!targetAudits) return Promise.reject({ isOk: false, message: `Room ${room} not found` })
@@ -281,6 +286,7 @@ class Singleton {
     this._state.set(room, targetAudits)
     return Promise.resolve({ isOk: true, audits: targetAudits })
   }
+  
   public addSubjob({ room, auditId, name, jobId }: { room: number; auditId: string; name: string; jobId: string; }): Promise<{ isOk: boolean; message?: string; audits: TAudit[] }> {
     const targetAudits = this._state.get(room)
     if (!targetAudits) return Promise.reject({ isOk: false, message: `Room ${room} not found` })
@@ -294,14 +300,7 @@ class Singleton {
 
     const tsUpdate = new Date().getTime()
 
-    // state.localAudits[targetAuditIndex].jobs[targetAuditJobIndex].subjobs.push({
-    //   id: getRandomString(5),
-    //   name,
-    //   status: ESubjobStatus.IN_PROGRESS,
-    //   tsCreate: tsUpdate,
-    //   tsUpdate,
-    // })
-    targetAudits[targetAuditIndex].jobs[targetAuditJobIndex].subjobs.push({
+    targetAudits[targetAuditIndex].jobs[targetAuditJobIndex].subjobs.unshift({
       id: getRandomString(5),
       name,
       status: ESubjobStatus.IN_PROGRESS,
@@ -309,16 +308,19 @@ class Singleton {
       tsUpdate,
     })
 
-    // state.localAudits[targetAuditIndex].jobs[targetAuditJobIndex].status = EJobStatus.IN_PROGRESS
+    // Сортировка подзадач по дате создания (свежие сверху)
+    targetAudits[targetAuditIndex].jobs[targetAuditJobIndex].subjobs.sort(
+      (a, b) => (b.tsCreate || 0) - (a.tsCreate || 0)
+    )
+
     targetAudits[targetAuditIndex].jobs[targetAuditJobIndex].status = EJobStatus.IN_PROGRESS
-    // state.localAudits[targetAuditIndex].jobs[targetAuditJobIndex].tsUpdate = tsUpdate
     targetAudits[targetAuditIndex].jobs[targetAuditJobIndex].tsUpdate = tsUpdate
-    // state.localAudits[targetAuditIndex].tsUpdate = tsUpdate
     targetAudits[targetAuditIndex].tsUpdate = tsUpdate
 
     this._state.set(room, targetAudits)
     return Promise.resolve({ isOk: true, audits: targetAudits })
   }
+
   // public removeSubjob (): Promise<{ isOk: boolean; message?: string; audits: TAudit[] } {}
   public toggleSubjobDone({ room, auditId, jobId, subjobId }: { room: number; auditId: string; jobId: string; subjobId: string; }): Promise<{ isOk: boolean; message?: string; audits: TAudit[] }> {
     try {
