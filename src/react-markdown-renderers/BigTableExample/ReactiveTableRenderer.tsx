@@ -30,9 +30,9 @@ export const ReactiveFloatingHeader: React.FC<{ service: TableViewportService }>
         left: `${left}px`,
         width: `${width}px`,
         zIndex: 6,
-        borderLeft: '1px solid #30363d',
-        borderRight: '1px solid #30363d',
-        borderTop: '1px solid #30363d',
+        borderLeft: '1px solid lightgray',
+        borderRight: '1px solid lightgray',
+        borderTop: '1px solid lightgray',
         overflow: 'hidden',
         boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)',
         backgroundColor: '#161b22',
@@ -135,13 +135,17 @@ export const ReactiveTableRenderer: React.FC<ReactiveTableRendererProps> = ({
       <div
         ref={scrollContainerRef}
         className="rx-table-scroll-container"
-        style={{ overflowX: 'auto', overflowY: 'visible', width: '100%' }}
+        style={{
+          overflowX: 'auto', overflowY: 'visible', width: '100%',
+          border: '1px solid #d3d3d3',
+        }}
       >
         <table
           ref={tableRef}
           style={{
             width: fitContent ? 'max-content' : '100%',
-            borderCollapse: 'separate',
+            borderCollapse: 'collapse',
+            borderColor: 'gray',
             borderSpacing: 0,
             margin: 0,
           }}
@@ -181,15 +185,15 @@ export const ReactiveTableRenderer: React.FC<ReactiveTableRendererProps> = ({
                 position: sticky !important;
                 left: 0 !important;
                 z-index: 3 !important;
-                background-color: #161b22 !important;
+                // background-color: #161b22 !important;
               }
               .rx-table-wrapper[data-sticky-first="true"] tbody td:first-child {
-                background-color: #0d1117 !important;
+                // background-color: #0d1117 !important;
               }
               .rx-table-wrapper[data-sticky-first="true"][data-first-stuck="true"] th:first-child,
               .rx-table-wrapper[data-sticky-first="true"][data-first-stuck="true"] td:first-child {
                 box-shadow: 4px 0 10px rgba(0, 0, 0, 0.6) !important;
-                border-right: 1px solid #30363d !important;
+                // border-right: 1px solid #30363d !important;
               }
             `,
           }}

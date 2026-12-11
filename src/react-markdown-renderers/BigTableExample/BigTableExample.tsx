@@ -36,8 +36,15 @@ const TradeRowContent = React.memo(function TradeRowContent({
   renderCount.current += 1
 
   return (
-    <tr style={{ borderBottom: '1px solid #21262d' }}>
-      <td style={{ ...cellStyle, color: '#8b949e' }}>#{row.id}</td>
+    <tr
+      style={{ backgroundColor: 'transparent' }}
+    >
+      <td
+        style={{
+          ...cellStyle,
+          // color: '#8b949e',
+        }}
+      >#{row.id}</td>
       <td style={cellStyle}>
         <strong>{row.ticker}</strong>
       </td>
@@ -56,14 +63,20 @@ const TradeRowContent = React.memo(function TradeRowContent({
         {row.delta >= 0 ? `+${row.delta.toFixed(2)}%` : `${row.delta.toFixed(2)}%`}
       </td>
       <td style={cellStyle}>{row.active ? '● Active' : '○ Paused'}</td>
-      <td style={{ ...cellStyle, color: '#8b949e', fontSize: 12 }}>
+      <td
+        style={{
+          ...cellStyle,
+          // color: '#8b949e',
+          // fontSize: 12,
+        }}
+      >
         renders: {renderCount.current}
       </td>
     </tr>
   )
 })
 
-export function TradeMonitor() {
+export const TradeMonitor = React.memo(() => {
   const { engine, service } = useMemo(() => {
     const eng = new ReactiveEngine()
     const srv = eng.inject(TradeMonitorService)
@@ -87,8 +100,6 @@ export function TradeMonitor() {
   const workerGenMs = useReactiveValue(service.workerGenMs)
   const queryMs = useReactiveValue(service.queryMs)
   const lastTickUs = useReactiveValue(service.lastTickUs)
-
-  const [stickyFirstCol, setStickyFirstCol] = useState(true)
 
   const isStormActive = useReactiveValue(service.isStormActive)
   const stormTotalTicks = useReactiveValue(service.stormTotalTicks)
@@ -131,207 +142,261 @@ export function TradeMonitor() {
   }, [engine, service])
 
   return (
-    <div style={{ fontFamily: 'sans-serif', padding: 20, background: '#0d1117', color: '#f0f6fc' }}>
-      <h2 style={{ marginTop: 0 }}>
+    <div
+      style={{
+        fontFamily: 'sans-serif',
+        padding: 16,
+        background: 'linear-gradient(180deg, #2D3239 0%, #68717D 100%)',
+        color: '#f0f6fc',
+        borderRadius: 16,
+
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '16px',
+      }}
+    >
+      <h3 style={{ marginTop: 0 }}>
         ⚡ Worker + Lazy ReactiveCollection ({totalCount.toLocaleString()} записей)
-      </h2>
+      </h3>
 
       {/* Панель телеметрии */}
       <div
         style={{
           display: 'flex',
-          gap: 16,
-          marginBottom: 16,
+          flexDirection: 'column',
+          gap: '8px',
           fontSize: 13,
           color: '#8b949e',
-          flexWrap: 'wrap',
+          marginBottom: 8,
         }}
       >
-        <span>
-          Worker gen: <strong style={{ color: '#38bdf8' }}>{workerGenMs} ms</strong>
-        </span>
-        <span>
-          Worker query (100k): <strong style={{ color: '#10b981' }}>{queryMs} ms</strong>
-        </span>
-        <span>
-          Активных сигналов в UI: <strong style={{ color: '#a78bfa' }}>{visibleIds.length}</strong>
-        </span>
+        <div
+          style={{
+            display: 'flex',
+            gap: 16,
+            flexWrap: 'wrap',
+          }}
+        >
+          <span>
+            Активных сигналов в UI: <strong style={{ color: '#a78bfa' }}>{visibleIds.length}</strong>
+          </span>
+          <span>
+            Найдено: <strong>{totalFiltered.toLocaleString()}</strong>
+          </span>
+        </div>
         <span>
           Точечный тик (1 строка): <strong style={{ color: '#f59e0b' }}>{lastTickUs} µs</strong>
         </span>
-        <span>
-          Найдено: <strong>{totalFiltered.toLocaleString()}</strong>
-        </span>
-        {/* <label
+        <div
           style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '6px 10px',
-            borderRadius: 6,
-            background: '#161b22',
-            border: '1px solid #30363d',
-            fontSize: 13,
-            cursor: 'pointer',
-            userSelect: 'none',
+            display: 'flex',
+            gap: 16,
+            flexWrap: 'wrap',
           }}
         >
-          <input
-            type="checkbox"
-            checked={stickyFirstCol}
-            onChange={(e) => setStickyFirstCol(e.target.checked)}
-          />
-          Закрепить 1-ю колонку (sticky)
-        </label> */}
+          <span>
+            Worker query (100k): <strong style={{ color: '#10b981' }}>{queryMs} ms</strong>
+          </span>
+          <span>
+            Worker gen: <strong style={{ color: '#38bdf8' }}>{workerGenMs} ms</strong>
+          </span>
+        </div>
       </div>
 
       {/* Панель фильтров и управления */}
-      <div style={{ display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
-        <input
-          placeholder="Фильтр по тикеру (например, NVDA-10)..."
-          value={searchText}
-          onChange={(e) => {
-            setSearchText(e.target.value)
-            service.setSearch(e.target.value)
-          }}
-          style={{
-            padding: '6px 10px',
-            borderRadius: 6,
-            background: '#161b22',
-            color: '#fff',
-            border: '1px solid #30363d',
-          }}
-        />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: 13, fontWeight: 'bold' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '8px 10px',
+              borderRadius: 24,
+              background: '#161b22',
+              // border: '1px solid #30363d',
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={liveSort}
+              onChange={() => service.toggleLiveSort()}
+            />
+            Авто-сортировка в потоке (500 мс)
+          </label>
+          <button
+            onClick={() => service.toggleOnlyActive()}
+            style={{
+              border: 'none',
+              padding: '8px 10px',
+              borderRadius: 24,
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+          >
+            {onlyActive ? '✔ Только активные' : 'Все статусы'}
+          </button>
+          <button
+            onClick={() => service.toggleSortDir()}
+            style={{
+              border: 'none',
+              padding: '8px 10px',
+              borderRadius: 24,
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+          >
+            Цена: {sortDir === 'desc' ? '↓ по убыванию' : '↑ по возрастанию'}
+          </button>
+          <button
+            onClick={() => service.simulateLiveTickOnCurrentPage()}
+            style={{
+              background: '#10b981',
+              border: 'none',
+              padding: '8px 10px',
+              borderRadius: 24,
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+          >
+            ⚡ 1 тик (O(1))
+          </button>
+          <button
+            onClick={() => setIsStreaming((v) => !v)}
+            style={{
+              background: isStreaming ? '#ef4444' : '#38bdf8',
+              color: '#000',
+              border: 'none',
+              padding: '8px 10px',
+              borderRadius: 24,
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+          >
+            {isStreaming ? '⏹ Стоп поток (20/с)' : '▶ Поток тиков (20/с)'}
+          </button>
+          
+        </div>
+      </div>
+
+      {/* <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 13, fontWeight: 'bold' }}>
         <button
           onClick={() => service.toggleStorm(500)}
           style={{
             background: isStormActive ? '#ef4444' : '#a855f7',
             color: '#fff',
-            fontWeight: 700,
             border: 'none',
-            borderRadius: 6,
-            padding: '6px 12px',
+            padding: '8px 10px',
+            borderRadius: 24,
             cursor: 'pointer',
           }}
         >
           {isStormActive ? '⏹ Стоп шторм (500/с)' : '🌪 Биржевой шторм (500/с по 100k)'}
         </button>
-        <label
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '6px 10px',
-            borderRadius: 6,
-            background: '#161b22',
-            border: '1px solid #30363d',
-            fontSize: 13,
-            cursor: 'pointer',
-            userSelect: 'none',
-          }}
-        >
-          <input
-            type="checkbox"
-            checked={liveSort}
-            onChange={() => service.toggleLiveSort()}
-          />
-          Авто-сортировка в потоке (500 мс)
-        </label>
-        <button onClick={() => service.toggleOnlyActive()}>
-          {onlyActive ? '✔ Только активные' : 'Все статусы'}
-        </button>
-        <button onClick={() => service.toggleSortDir()}>
-          Цена: {sortDir === 'desc' ? '↓ по убыванию' : '↑ по возрастанию'}
-        </button>
-        <button
-          onClick={() => service.simulateLiveTickOnCurrentPage()}
-          style={{ background: '#10b981', color: '#000', fontWeight: 700, border: 'none', borderRadius: 6, padding: '6px 12px', cursor: 'pointer' }}
-        >
-          ⚡ 1 тик (O(1))
-        </button>
-        <button
-          onClick={() => setIsStreaming((v) => !v)}
-          style={{
-            background: isStreaming ? '#ef4444' : '#38bdf8',
-            color: '#000',
-            fontWeight: 700,
-            border: 'none',
-            borderRadius: 6,
-            padding: '6px 12px',
-            cursor: 'pointer',
-          }}
-        >
-          {isStreaming ? '⏹ Стоп поток (20/с)' : '▶ Поток тиков (20/с)'}
-        </button>
         {isStormActive && (
-          <span>
+          <span
+            style={{
+              padding: '8px 10px',
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+          >
             Шторм (всего / попало в UI):{' '}
             <strong style={{ color: '#c084fc' }}>
               {stormTotalTicks.toLocaleString()} / {stormUiHits.toLocaleString()}
             </strong>
           </span>
         )}
-      </div>
+      </div> */}
+
+      <input
+        placeholder="Фильтр по тикеру (например, NVDA-10)..."
+        value={searchText}
+        onChange={(e) => {
+          setSearchText(e.target.value)
+          service.setSearch(e.target.value)
+        }}
+        style={{
+          padding: '8px 10px',
+          borderRadius: 8,
+          background: '#161b22',
+          color: '#fff',
+          border: '1px solid #30363d',
+        }}
+      />
 
       {/* Пагинация на уровне DI-сервиса */}
+      <select
+        value={pageSize}
+        onChange={(e) => service.setPageSize(Number(e.target.value))}
+        style={{
+          padding: '8px 10px',
+          background: '#161b22',
+          color: '#fff',
+          // border: '1px solid #FFF',
+          borderRadius: 24,
+        }}
+      >
+        {[10, 25, 50, 100].map((size) => (
+          <option key={size} value={size}>
+            {size} строк / стр
+          </option>
+        ))}
+      </select>
+      
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: 10,
-          marginBottom: 14,
+          justifyContent: 'space-between',
+          gap: 16,
           fontSize: 13,
           flexWrap: 'wrap',
         }}
       >
-        <button disabled={currentPage <= 1} onClick={() => service.setPage(1)}>
-          ⏮ В начало
+        <button
+          disabled={currentPage <= 1}
+          onClick={() => service.setPage(1)}
+          style={{ border: 'none', borderRadius: '8px', cursor: 'pointer' }}
+        >
+          ⏮️
         </button>
-        <button disabled={currentPage <= 1} onClick={() => service.setPage(currentPage - 1)}>
-          ← Назад
+        <button
+          disabled={currentPage <= 1}
+          onClick={() => service.setPage(currentPage - 1)}
+          style={{ border: 'none', borderRadius: '8px', cursor: 'pointer' }}
+        >
+          ⬅️
         </button>
         <span>
           Страница <strong>{currentPage}</strong> из <strong>{totalPages.toLocaleString()}</strong>
         </span>
-        <button disabled={currentPage >= totalPages} onClick={() => service.setPage(currentPage + 1)}>
-          Вперёд →
-        </button>
-        <button disabled={currentPage >= totalPages} onClick={() => service.setPage(totalPages)}>
-          В конец ⏭
-        </button>
-
-        <select
-          value={pageSize}
-          onChange={(e) => service.setPageSize(Number(e.target.value))}
-          style={{
-            padding: '4px 8px',
-            background: '#161b22',
-            color: '#fff',
-            border: '1px solid #30363d',
-            borderRadius: 4,
-          }}
+        <button
+          disabled={currentPage >= totalPages}
+          onClick={() => service.setPage(currentPage + 1)}
+          style={{ border: 'none', borderRadius: '8px', cursor: 'pointer' }}
         >
-          {[10, 25, 50, 100].map((size) => (
-            <option key={size} value={size}>
-              {size} строк / стр
-            </option>
-          ))}
-        </select>
+          ➡️
+        </button>
+        <button
+          disabled={currentPage >= totalPages}
+          onClick={() => service.setPage(totalPages)}
+          style={{ border: 'none', borderRadius: '8px', cursor: 'pointer' }}
+        >
+          ⏭️
+        </button>
       </div>
 
       {/* Компактная таблица строго по ширине контента */}
       {isLoading ? (
         <div
           style={{
-            padding: '24px 20px',
             borderRadius: 8,
-            background: '#161b22',
-            border: '1px solid #30363d',
-            color: '#8b949e',
-            fontSize: 14,
             display: 'inline-flex',
             alignItems: 'center',
-            gap: 10,
+            gap: 8,
           }}
         >
           <span>⏳</span>
@@ -342,12 +407,14 @@ export function TradeMonitor() {
           engine={engine}
           withFloatingHeader={true}
           withScrollButtons={true}
-          // stickyFirstColumn={stickyFirstCol}
           topOffset={isDesktop ? 50 : 40}
           fitContent={true}
         >
           <thead>
-            <tr style={{ borderBottom: '2px solid #30363d', color: '#8b949e', background: '#161b22' }}>
+            <tr
+              // style={{ borderBottom: '2px solid #30363d', color: '#8b949e', background: '#161b22' }}
+              style={{ background: '#2D3239' }}
+            >
               <th style={cellStyle}>ID</th>
               <th style={cellStyle}>Ticker</th>
               <th style={cellStyle}>Sector</th>
@@ -366,4 +433,4 @@ export function TradeMonitor() {
       )}
     </div>
   )
-}
+})
