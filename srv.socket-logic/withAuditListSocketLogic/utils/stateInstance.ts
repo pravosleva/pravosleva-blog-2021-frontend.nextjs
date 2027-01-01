@@ -440,6 +440,7 @@ class Singleton {
         namespace: string;
         status: NTodo.EStatus;
         description: string;
+        tag?: string | null; // <-- добавить
         createdAt: string; // "2023-11-19T01:13:03.482Z",
         updatedAt: string; // "2023-11-19T01:13:03.482Z",
         createdBy: any;
@@ -594,6 +595,7 @@ class Singleton {
         updatedAt: string; // "2023-11-19T01:13:03.482Z",
         tg_chat_id: string;
         namespace: string;
+        tag?: string | null; // <-- добавить
         status: NTodo.EStatus;
         description: string;
       };

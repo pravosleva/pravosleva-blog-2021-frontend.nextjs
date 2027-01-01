@@ -185,9 +185,36 @@ class httpClientSingletone {
       .catch(axiosUniversalCatch)
   }
 
+  // public async createTodo<T>({ todoItem, namespace, room }: {
+  //   room: number;
+  //   todoItem: NTodo.TItem;
+  //   namespace: string;
+  // }): Promise<{ ok: boolean; res?: T; message?: string; }> {
+  //   const result = await this.post<any>('/todos', {
+  //     data: {
+  //       label: todoItem.label,
+  //       namespace,
+  //       priority: todoItem.priority,
+  //       tg_chat_id: Number(room),
+  //       status: todoItem.status,
+  //       description: todoItem.description,
+  //     }
+  //   })
+
+  //   if (result.isOk && typeof result.response?.data?.id === 'number') return Promise.resolve({
+  //     ok: true,
+  //     res: result.response,
+  //   })
+  //   return Promise.reject({
+  //     ok: true,
+  //     message: result.message || (!!result.response?.data?.error
+  //       ? `${result.response?.data?.error?.status} ${result.response?.data?.error?.message}`
+  //       : 'strapiHttpClient:createTodo:ERR')
+  //   })
+  // }
   public async createTodo<T>({ todoItem, namespace, room }: {
     room: number;
-    todoItem: NTodo.TItem;
+    todoItem: NTodo.TItem & { tag?: string };
     namespace: string;
   }): Promise<{ ok: boolean; res?: T; message?: string; }> {
     const result = await this.post<any>('/todos', {
@@ -198,24 +225,53 @@ class httpClientSingletone {
         tg_chat_id: Number(room),
         status: todoItem.status,
         description: todoItem.description,
+        ...(todoItem.tag !== undefined ? { tag: todoItem.tag } : {}),
       }
-    })
+    });
 
     if (result.isOk && typeof result.response?.data?.id === 'number') return Promise.resolve({
       ok: true,
       res: result.response,
-    })
+    });
     return Promise.reject({
-      ok: true,
+      ok: false,
       message: result.message || (!!result.response?.data?.error
         ? `${result.response?.data?.error?.status} ${result.response?.data?.error?.message}`
         : 'strapiHttpClient:createTodo:ERR')
-    })
+    });
   }
 
+  // public async updateTodo<T>({ todoId, todoItem, namespace, room }: {
+  //   todoId: number;
+  //   todoItem: NTodo.TItem;
+  //   namespace: string;
+  //   room: number;
+  // }): Promise<{ ok: boolean; res?: T; message?: string; }> {
+  //   const result = await this.put<any>(`/todos/${todoId}`, {
+  //     data: {
+  //       label: todoItem.label,
+  //       namespace,
+  //       priority: todoItem.priority,
+  //       tg_chat_id: Number(room),
+  //       status: todoItem.status,
+  //       description: todoItem.description,
+  //     },
+  //   })
+
+  //   if (result.isOk && typeof result.response?.data?.id === 'number') return Promise.resolve({
+  //     ok: true,
+  //     res: result.response,
+  //   })
+  //   return Promise.reject({
+  //     ok: true,
+  //     message: result.message || (!!result.response?.data?.error
+  //       ? `${result.response?.data?.error?.status} ${result.response?.data?.error?.message}`
+  //       : 'strapiHttpClient:updateTodo:ERR')
+  //   })
+  // }
   public async updateTodo<T>({ todoId, todoItem, namespace, room }: {
     todoId: number;
-    todoItem: NTodo.TItem;
+    todoItem: NTodo.TItem & { tag?: string | null };
     namespace: string;
     room: number;
   }): Promise<{ ok: boolean; res?: T; message?: string; }> {
@@ -227,23 +283,20 @@ class httpClientSingletone {
         tg_chat_id: Number(room),
         status: todoItem.status,
         description: todoItem.description,
+        ...(todoItem.tag !== undefined ? { tag: todoItem.tag } : {}),
       },
-    })
-
-    // console.log('-- strapiHttpClient:updateTodo:result')
-    // console.log(result)
-    // console.log('--')
+    });
 
     if (result.isOk && typeof result.response?.data?.id === 'number') return Promise.resolve({
       ok: true,
       res: result.response,
-    })
+    });
     return Promise.reject({
-      ok: true,
+      ok: false,
       message: result.message || (!!result.response?.data?.error
         ? `${result.response?.data?.error?.status} ${result.response?.data?.error?.message}`
         : 'strapiHttpClient:updateTodo:ERR')
-    })
+    });
   }
 
   public async deleteTodo<T>({ todoId }: {
@@ -263,28 +316,49 @@ class httpClientSingletone {
     })
   }
 
-  public async getTodos<T>(): Promise<{
+  // public async getTodos<T>(): Promise<{
+  //   ok: boolean;
+  //   res?: T;
+  //   message?: string;
+  // }> {
+  //   const result = await this.get<any>('/todos')
+
+  //   if (result.isOk && Array.isArray(result.response?.data)) return Promise.resolve({
+  //     ok: true,
+  //     res: result.response,
+  //   })
+  //   return Promise.reject({
+  //     ok: false,
+  //     message: result.message || (!!result.response?.data?.error
+  //       ? `${result.response?.data?.error?.status} ${result.response?.data?.error?.message}`
+  //       : 'strapiHttpClient:getTodos:ERR')
+  //   })
+  // }
+
+  public async getTodos<T>({ tag }: { tag?: string } = {}): Promise<{
     ok: boolean;
     res?: T;
     message?: string;
   }> {
-    const result = await this.get<any>('/todos')
+    const query = tag ? `?filters[tag][$eq]=${encodeURIComponent(tag)}` : '';
+    const result = await this.get<any>(`/todos${query}`);
 
     if (result.isOk && Array.isArray(result.response?.data)) return Promise.resolve({
       ok: true,
       res: result.response,
-    })
+    });
     return Promise.reject({
       ok: false,
       message: result.message || (!!result.response?.data?.error
         ? `${result.response?.data?.error?.status} ${result.response?.data?.error?.message}`
         : 'strapiHttpClient:getTodos:ERR')
-    })
+    });
   }
 
-  public async gqlGetTodos({ tg_chat_id, page }: {
+  public async gqlGetTodos({ tg_chat_id, page, tag }: {
     tg_chat_id: number;
     page: number;
+    tag?: string;
   }): Promise<{
     ok: boolean;
     res?: {
@@ -310,13 +384,51 @@ class httpClientSingletone {
     };
     message?: string;
   }> {
+    const tagFilter = tag ? `tag: { eq: ${JSON.stringify(tag)} }` : '';
+
     const result = await this.gqlApi.post('', {
-        query: `{
+//         query: `{
+//   todos: todos(
+//     filters: {
+//       tg_chat_id: {
+//         eq: ${tg_chat_id}
+//       }
+//     }
+//     sort: ["priority:desc", "createdAt:asc"]
+//     pagination: {
+//       page: ${page}
+//       pageSize: 100
+//     }
+//   ) {
+//     data {
+//       id
+//       attributes {
+//         label
+//         description
+//         priority
+//         status
+//         tg_chat_id
+//         namespace
+
+//         createdAt
+//         updatedAt
+//       }
+//     }
+//     meta {
+//       pagination {
+//         page
+//         pageSize
+//         pageCount
+//         total
+//       }
+//     }
+//   }
+// }`,
+      query: `{
   todos: todos(
     filters: {
-      tg_chat_id: {
-        eq: ${tg_chat_id}
-      }
+      tg_chat_id: { eq: ${tg_chat_id} }
+      ${tagFilter}
     }
     sort: ["priority:desc", "createdAt:asc"]
     pagination: {
@@ -333,7 +445,7 @@ class httpClientSingletone {
         status
         tg_chat_id
         namespace
-
+        tag
         createdAt
         updatedAt
       }
@@ -420,6 +532,7 @@ class httpClientSingletone {
     };
     message?: string;
   }> {
+    const tagField = todoItem.tag !== undefined ? `tag: ${JSON.stringify(todoItem.tag)}` : '';
     const result = await this.gqlApi.post('', {
       mutation: `{
   updateTodo(
@@ -431,6 +544,7 @@ class httpClientSingletone {
       tg_chat_id: ${tg_chat_id}
       status: ${todoItem.status}
       description: "${todoItem.description}"
+      ${tagField}
     }
   ) {
     data {
@@ -442,7 +556,7 @@ class httpClientSingletone {
         status
         tg_chat_id
         namespace
-
+        tag
         createdAt
         updatedAt
       }

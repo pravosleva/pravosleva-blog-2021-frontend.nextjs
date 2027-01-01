@@ -19,7 +19,7 @@ const delay = (ms = 200) => new Promise((res) => {
 export const withAuditListSocketLogic = (io: Server) => {
   io.on('connection', function (socket: Socket) {
     // 1.
-    socket.on(NEvent.EServerIncoming.CLIENT_CONNECT_TO_ROOM, ({ room }: NEventData.NServerIncoming.TCLIENT_CONNECT_TO_ROOM, cb: NEventData.NServerIncoming.TCLIENT_CONNECT_TO_ROOM_CB) => {
+    socket.on(NEvent.EServerIncoming.CLIENT_CONNECT_TO_ROOM, ({ room, tag }: NEventData.NServerIncoming.TCLIENT_CONNECT_TO_ROOM & { tag?: string }, cb: NEventData.NServerIncoming.TCLIENT_CONNECT_TO_ROOM_CB) => {
       // console.log(`-- CLIENT_CONNECT_TO_ROOM -> ${room} (${typeof room})`)
       // if (connectionsInstance.has(socket.id)) {
       //   socket.leave(connectionsInstance.get(socket.id))
@@ -93,6 +93,7 @@ export const withAuditListSocketLogic = (io: Server) => {
       strapiHttpClient.gqlGetTodos({
         tg_chat_id: room,
         page: 1,
+        tag, // <-- 1. Передаём фильтр (если нужен при входе)
       })
         .then((result) => {
           // console.log(result?.res) // NOTE: Output { data, meta }
@@ -106,7 +107,7 @@ export const withAuditListSocketLogic = (io: Server) => {
                 priority: item.attributes?.priority,
                 tg_chat_id: Number(item.attributes?.tg_chat_id),
                 namespace: item.attributes?.namespace,
-
+                tag: item.attributes?.tag, // <-- 2. Маппим tag из Strapi
                 createdAt: item.attributes.createdAt,
                 updatedAt: item.attributes.updatedAt,
               }
@@ -188,10 +189,11 @@ export const withAuditListSocketLogic = (io: Server) => {
         }
       })
     })
-    socket.on(NEvent.EServerIncoming.TODO2023_REQUEST_PAGE, ({ room, page }: NEventData.NServerIncoming.TRequestPage) => {
+    socket.on(NEvent.EServerIncoming.TODO2023_REQUEST_PAGE, ({ room, page, tag }: NEventData.NServerIncoming.TRequestPage & { tag?: string }) => {
       strapiHttpClient.gqlGetTodos({
         tg_chat_id: room,
         page,
+        tag, // <-- 1. Передаём tag в запрос
       })
         .then((result) => {
           // console.log(result?.res) // NOTE: Output { data, meta }
@@ -205,7 +207,7 @@ export const withAuditListSocketLogic = (io: Server) => {
                 priority: item.attributes?.priority,
                 tg_chat_id: Number(item.attributes?.tg_chat_id),
                 namespace: item.attributes?.namespace,
-
+                tag: item.attributes?.tag, // <-- 2. Маппим tag из Strapi
                 createdAt: item.attributes.createdAt,
                 updatedAt: item.attributes.updatedAt,
               }
@@ -674,6 +676,7 @@ export const withAuditListSocketLogic = (io: Server) => {
                   status: e.data?.attributes.status,
                   tg_chat_id: e.data?.attributes.tg_chat_id,
                   priority: e.data?.attributes.priority,
+                  tag: e.data?.attributes.tag, // <-- Добавляем tag в рассылку
                   createdAt: e.data?.attributes.createdAt,
                   updatedAt: e.data?.attributes.updatedAt,
                 }
@@ -724,6 +727,7 @@ export const withAuditListSocketLogic = (io: Server) => {
               status: e.updatedTodo.attributes.status,
               namespace: e.updatedTodo.attributes.namespace,
               tg_chat_id: Number(e.updatedTodo.attributes.tg_chat_id),
+              tag: e.updatedTodo.attributes.tag, // <-- Добавляем tag в рассылку
               createdAt: e.updatedTodo.attributes.createdAt,
               updatedAt: e.updatedTodo.attributes.updatedAt,
             },

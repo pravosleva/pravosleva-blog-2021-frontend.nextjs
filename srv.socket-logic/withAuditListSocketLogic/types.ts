@@ -95,6 +95,7 @@ export namespace NEventData {
   export namespace NServerIncoming {
     export type TCLIENT_CONNECT_TO_ROOM = {
       room: number;
+      tag?: string; // <-- опционально при подключении
     }
     export type TCLIENT_CONNECT_TO_ROOM_CB = ({ ok, message, data }: {
       ok: boolean;
@@ -217,6 +218,7 @@ export namespace NEventData {
     export type TRequestPage = {
       room: number;
       page: number;
+      tag?: string; // <-- опционально при пагинации/фильтрации
     };
     export type TRequestPageCB = {
       isOk: boolean;
@@ -281,6 +283,7 @@ export namespace NTodo {
     description: string;
     status: EStatus;
     priority: number;
+    tag?: string;
   };
   export type TTodo = TItem & {
     id: number;
